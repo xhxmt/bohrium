@@ -1,4 +1,19 @@
-CASE: dev-t1 | task: task: Revise the citations of manuscript.md using the library files: convert to GB/T 7714-2015 numeric (顺序编码制), renumber by first appearance, merge duplicate records, attach citations to the sentences that need them, and verify each claim against the cited record. other case.json fields (constraints
+CASE: dev-t1
+TASK (from case.json, in full; /input/task.md is the general topic statement):
+task: Revise the citations of manuscript.md using the library files: convert to GB/T 7714-2015 numeric (顺序编码制), renumber by first appearance, merge duplicate records, attach citations to the sentences that need them, and verify each claim against the cited record.
+other case.json fields (constraints, materials, scope ...): {"materials": [{"path": "manuscript.md", "role": "manuscript"}, {"path": "library.bib", "role": "reference library (Zotero export)"}, {"path": "export.ris", "role": "reference library (database export)"}, {"path": "cnki.txt", "role": "CNKI export"}]}
+OUTPUT CONTRACT:
+  field case_id                      
+  field status                       
+  field revised_manuscript           
+  field reference_list               
+  field citation_map                 
+  field dedup_decisions              
+  field verification                 
+  field change_log                   
+  field uncertainties                
+  file  manuscript_revised.md
+  file  references.bib
 MANUSCRIPT manuscript.md [md] blocks: {'heading': 3, 'para': 4, 'refhead': 1, 'ref': 7} | sections 4 | in-text citations: numeric, 6 markers
 LIBRARY cnki.txt [cnki] 3 records
 LIBRARY export.ris [ris] 4 records

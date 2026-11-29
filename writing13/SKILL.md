@@ -12,6 +12,7 @@ LaTeX 工程 → 可编译、可继续编辑的源码 + PDF + 构建记录 + 修
 ## 工作流程（目标 8–16 轮）
 
 **第 1 步：扫描（只做一次）**
+先完整阅读 `/input/case.json`（任务、约束、受众与格式、`output_contract` 的全部字段和文件）；`/input/task.md` 是面向参赛者的总题面，不是本案例的任务。scan 也会打印完整的案例任务和契约字段。
 ```bash
 T="python3 /skills/weekly-skill/scripts/texbuild.py"
 $T scan

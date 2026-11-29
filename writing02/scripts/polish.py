@@ -129,7 +129,7 @@ def find_inputs(inp, case_path, case):
 def cmd_load(a):
     case_path = a.case if os.path.isfile(a.case) else None
     case = C.load_case(case_path)[0] if case_path else {}
-    task = C.task_text(case, a.task_md if os.path.isfile(a.task_md) else None, limit=12000) if case_path else ""
+    task = C.case_task(case) if case_path else ""
     texts, gls, stys, others = find_inputs(a.input, case_path, case)
     problems = []
     inline = None
@@ -216,7 +216,9 @@ def cmd_load(a):
           "abbr_issues": abbr_issues, "undefined_acronyms": undefined, "lang": "zh" if sum(len(R.CJK.findall(s["text"])) for s in segs) > 0.3 * max(1, sum(len(s["text"]) for s in segs)) else "en"}
     jdump(st, os.path.join(wd(), "state.json"))
     # print
-    print("CASE: %s | task: %s" % (C.case_id(case, case_path) if case_path else "?", (task or "")[:300].replace("\n", " ")))
+    print("CASE: %s" % (C.case_id(case, case_path) if case_path else "?"))
+    print("TASK (from case.json, in full; /input/task.md is the general topic statement):\n" + ((task or "")[:4000]))
+    print("OUTPUT CONTRACT:\n" + "\n".join(C.contract_summary(C.find_contract(case)[0] if case else None)))
     for p in problems:
         print(p)
     for d in docs:
@@ -578,8 +580,8 @@ def write_doc(st, di, d, segs, edits, final, plan):
 
 
 FIELD_MAP = [
-    (r"polish|revised|edited|improved|final|润色|修改后|改后|成稿|全文|正文|text|manuscript|document|稿件|output|产物|artifact", "text"),
-    (r"change|edit|modif|revision|修改|改动|清单|记录|diff|log", "changes"),
+    (r"polish|revised|edit|tex|improved|final|润色|修改后|改后|成稿|全文|正文|text|manuscript|document|稿件|output|产物|artifact", "text"),
+    (r"change|modif|revision|修改|改动|清单|记录|diff|log", "changes"),
     (r"glossar|term|术语|词表|vocab|abbrev|缩写", "glossary"),
     (r"compar|bilingual|parallel|对照|双语", "comparison"),
     (r"check|verif|quality|issue|核对|检查|质量|一致", "quality"),
@@ -591,11 +593,7 @@ FIELD_MAP = [
 
 
 def field_key(f):
-    t = "_".join(C.field_tokens(str(f))) + " " + str(f)
-    for rx, k in FIELD_MAP:
-        if re.search(rx, t, re.I):
-            return k
-    return None
+    return C.best_key(f, FIELD_MAP, broad=(FIELD_MAP[0][1],))
 
 
 def write_result(st, case, case_path, plan, rows, gl_rows, q, out_files, checks, final):
@@ -649,7 +647,14 @@ def write_result(st, case, case_path, plan, rows, gl_rows, q, out_files, checks,
         print("contract: %s <- %s" % (f, k))
     for f, v in user.items():
         res.setdefault(f, v)
-    extra = OrderedDict([("outputs", {k: rel(v) for k, v in out_files.items()}), ("summary", vals["summary"]), ("sources", vals["sources"]),
+    for _pdf in glob.glob(os.path.join(OUT, "*.pdf")):
+        if not glob.glob(os.path.splitext(_pdf)[0] + "_preview*.png"):
+            C.png_preview(_pdf, OUT)
+    _unc = [v for k, v in res.items() if re.search(r"uncertain|不确定", str(k))]
+    _unc = _unc[0] if _unc and isinstance(_unc[0], list) else (locals().get("uncert") or [])
+    _limits = C.split_uncertainties(_unc)
+
+    extra = OrderedDict([("all_outputs", C.list_outputs(OUT)), ("limits", _limits), ("outputs", {k: rel(v) for k, v in out_files.items()}), ("summary", vals["summary"]), ("sources", vals["sources"]),
                          ("manual_confirmation", manual), ("uncertainties", uncert), ("change_records", vals["changes"])])
     if C.strict_schema(contract) if contract else False:
         jdump(extra, os.path.join(OUT, "result_details.json"))

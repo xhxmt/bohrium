@@ -156,7 +156,11 @@ def fmt_gb(r, authoryear=False):
             tail += ", %s" % y if pub else (". %s" % y if tail else y)
         if pg:
             tail += ": %s" % pg
-        return "%s%s." % (head, tail), missing(r)
+        s = "%s%s" % (head, tail)
+        if r.get("doi"):
+            s += ". DOI:%s" % r["doi"]
+        s = re.sub(r"\.\s*\.", ".", s).strip()
+        return (s if s.endswith(".") else s + "."), missing(r)
     elif t in ("book", "report", "standard", "proceedings"):
         tail = ""
         if r.get("edition"):
@@ -350,6 +354,11 @@ def fmt_van(r):
         s += "."
     elif t in ("book", "report"):
         s += " %s%s; %s." % ((r.get("place") + ": ") if r.get("place") else "", r.get("publisher") or "", r.get("year") or "")
+    elif t in ("conference", "chapter"):
+        s += " In: %s; %s" % (r.get("container") or "", r.get("year") or "")
+        if r.get("pages"):
+            s += ". p. %s" % r["pages"]
+        s += "."
     elif t == "preprint" and r.get("arxiv"):
         s += " arXiv:%s [Preprint]. %s." % (r["arxiv"], r.get("year") or "")
     else:
@@ -431,5 +440,6 @@ def intext(nums_or_recs, style, superscript=False, narrative=False):
         n, y = authoryear_label(r, style, narrative)
         parts.append((n, y))
     if style == "apa7":
+        parts.sort(key=lambda p: (p[0].lower(), p[1]))  # APA: several works in one parenthesis in alphabetical order
         return "(" + "; ".join("%s, %s" % p for p in parts) + ")"
     return "(" + "; ".join("%s, %s" % p for p in parts) + ")"

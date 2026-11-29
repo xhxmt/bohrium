@@ -24,6 +24,11 @@ from .bibio import CJK, fold, surname
 STOP = set("a an the of and for in on to with by from at via using towards toward into".split())
 
 
+def yint(y):
+    m = re.search(r"\d{4}", str(y or ""))
+    return int(m.group(0)) if m else None
+
+
 def ntitle(t):
     t = fold(t or "")
     t = re.sub(r"<[^>]+>|\$[^$]*\$", " ", t)
@@ -68,9 +73,12 @@ def ids(r):
         out["doi"] = d
     if r.get("arxiv"):
         out["arxiv"] = r["arxiv"]
-    for k in ("pmid", "isbn"):
-        if r.get(k):
-            out[k] = re.sub(r"[^0-9Xx]", "", r[k])
+    if r.get("pmid"):
+        out["pmid"] = re.sub(r"[^0-9]", "", r["pmid"])
+    v = re.sub(r"[^0-9Xx]", "", r.get("isbn") or "")
+    # an ISBN identifies a book, not its chapters; ISSNs (8 digits) identify a journal and are never used
+    if len(v) in (10, 13) and r.get("type") == "book" and not re.fullmatch(r"\d{4}-?\d{3}[\dXx]", (r.get("isbn") or "").strip()):
+        out["isbn"] = v.upper()
     return out
 
 
@@ -87,7 +95,7 @@ def compare(a, b):
     doi_conflict = ia.get("doi") and ib.get("doi") and ia["doi"] != ib["doi"]
     fa, fb = first_sur(a), first_sur(b)
     ya, yb = a.get("year"), b.get("year")
-    ygap = abs(int(ya) - int(yb)) if ya and yb else None
+    ygap = abs(yint(ya) - yint(yb)) if yint(ya) and yint(yb) else None
     ts = title_sim(a.get("title"), b.get("title"))
     alt = max(title_sim(a.get("title_alt"), b.get("title")) if a.get("title_alt") else 0,
               title_sim(b.get("title_alt"), a.get("title")) if b.get("title_alt") else 0,
@@ -134,10 +142,10 @@ def canonical_of(group, lang=None, prefer=None):
                 return r
     pub = [r for r in group if not is_preprint(r)]
     pool = pub or group
-    yrs = [int(r["year"]) for r in pool if r.get("year")]
+    yrs = [yint(r["year"]) for r in pool if yint(r.get("year"))]
     if len(yrs) >= 2 and max(yrs) - min(yrs) > 2:  # original vs later reprint: the original is the work being cited
         first = min(yrs)
-        pool = [r for r in pool if r.get("year") and int(r["year"]) == first]
+        pool = [r for r in pool if yint(r.get("year")) == first]
     return max(pool, key=lambda r: (r.get("lang") == lang if lang else 0, completeness(r), r.get("fmt") == "bib", -group.index(r)))
 
 
@@ -161,11 +169,11 @@ def merge_group(group, lang=None, prefer=None):
             if not c.get(k):
                 if is_preprint(r) and not is_preprint(c) and k in ("year", "container", "volume", "issue", "pages", "doi"):
                     continue
-                if r.get("year") and c.get("year") and abs(int(r["year"]) - int(c["year"])) > 2 and k in ("container", "volume", "issue", "pages", "doi"):
+                if yint(r.get("year")) and yint(c.get("year")) and abs(yint(r["year"]) - yint(c["year"])) > 2 and k in ("container", "volume", "issue", "pages", "doi"):
                     continue  # a reprint's journal data do not belong to the original
                 c[k] = v
                 filled.append({"field": k, "value": v, "from": r["id"]})
-            elif r.get("year") and c.get("year") and abs(int(r["year"]) - int(c["year"])) > 2:
+            elif yint(r.get("year")) and yint(c.get("year")) and abs(yint(r["year"]) - yint(c["year"])) > 2:
                 continue  # original vs reprint: different by design
             elif str(c[k]).strip().lower() != str(v).strip().lower() and k in ("year", "volume", "issue", "pages", "doi", "container"):
                 if k == "container" and r.get("lang") != c.get("lang"):

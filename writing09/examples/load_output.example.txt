@@ -1,4 +1,17 @@
-CASE: dev-t1 | task: task: Write the Methods and Experiments section (English, for a conference paper) for the leaf-disease classifier from the attached code, config, training log, data card and notes. Every parameter must match the materials; mark anything missing for the author.
+CASE: dev-t1
+TASK (from case.json, in full; /input/task.md is the general topic statement):
+task: Write the Methods and Experiments section (English, for a conference paper) for the leaf-disease classifier from the attached code, config, training log, data card and notes. Every parameter must match the materials; mark anything missing for the author.
+OUTPUT CONTRACT:
+  field case_id                      
+  field status                       
+  field methods_section              
+  field parameter_table              
+  field reproducibility_checklist    
+  field questions_for_author         
+  field source_map                   
+  field uncertainties                
+  file  methods.md
+  file  parameters.csv
 MATERIALS:
   DATA_CARD.md                                  doc             7 lines
   config.yaml                                   config         20 lines

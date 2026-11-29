@@ -58,7 +58,7 @@ $C check --online              # 可选：有网时用 Crossref 核对 DOI 与�
 
 ## 自查方法
 ```bash
-python3 bench/cite_selftest.py            # 52 项：解析、去重规则、标记识别、分句、格式、md/docx/tex 端到端
+python3 bench/cite_selftest.py            # 57 项：解析、去重规则、标记识别、分句、格式、md/docx/tex 端到端
 ```
 
 ## 本地对照（基础 Agent vs 加载本 Skill）

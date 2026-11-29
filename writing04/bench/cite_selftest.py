@@ -198,6 +198,10 @@ def main():
     b2 = dict(a1, id="y2", doi="10.1/b")
     t("R2 different DOIs never auto-merged", D.compare(b1, b2)[0] in ("review", "distinct"))
 
+    iss = B.parse_bib("@article{p, title={One}, author={X, A}, journal={J}, year={2020}, issn={1234-5678}}\n@article{q, title={Two different}, author={Y, B}, journal={J}, year={2021}, issn={1234-5678}}", "t")
+    t("ISSN never merges different papers of one journal", len(D.find_duplicates([dict(r, id=r["key"]) for r in iss])[0]) == 2)
+    t("non-numeric year does not crash", D.compare({"id": "a", "title": "T", "authors": ["X, A"], "year": "in press"}, {"id": "b", "title": "T", "authors": ["X, A"], "year": "2020"})[0] in ("merge", "review", "distinct"))
+
     # ---------------- markers / sentences
     mk = M.find_markers("A [1,3-5] b^[2]^ c<sup>6</sup> d\\cite{k1,k2} e (Smith et al., 2020; Wang, 2019a) f 张三等(2016)g Smith and Lee (2019) h.")
     kinds = [(m["kind"], m.get("nums") or m.get("keys") or [x["first"] + x["year"] + x["suffix"] for x in m.get("ay", [])]) for m in mk]
@@ -219,6 +223,9 @@ def main():
     t("APA: & and https DOI", S.format_ref(r5, "apa7")[0].startswith("He, K., Zhang, X., Ren, S., & Sun, J. (2016). T. *J*, *1*(2), 3–4. https://doi.org/10.1/x"), S.format_ref(r5, "apa7")[0])
     t("IEEE: initials first", S.format_ref(r5, "ieee")[0].startswith("K. He, X. Zhang, S. Ren, and J. Sun, “T,” *J*, vol. 1, no. 2, pp. 3–4, 2016"), S.format_ref(r5, "ieee")[0])
     t("missing required fields reported", S.format_ref({"type": "article", "title": "T", "authors": ["A, B"]}, "gbt7714-numeric")[1] == ["container", "year", "volume", "pages"])
+    rc = {"type": "conference", "authors": ["He, Kaiming"], "title": "Deep", "container": "CVPR", "year": "2016", "pages": "770-778", "doi": "10.1109/CVPR.2016.90"}
+    t("GB/T conference keeps DOI", S.format_ref(rc, "gbt7714-numeric")[0].endswith("DOI:10.1109/CVPR.2016.90."), S.format_ref(rc, "gbt7714-numeric")[0])
+    t("APA parenthetical in alphabetical order", S.intext([{"authors": ["Zed, A"], "year": "2020"}, {"authors": ["Alpha, B"], "year": "2019"}], "apa7") == "(Alpha, 2019; Zed, 2020)")
     t("range compression", S.compress([1, 2, 3, 5, 7, 8]) == "1-3,5,7,8")
     t("target style: verb after source style", S.guess_style("将著者-出版年制引用改为 GB/T 7714—2015 顺序编码制") == "gbt7714-numeric" and
       S.guess_style("按 GB/T 7714 著者-出版年制整理") == "gbt7714-authoryear" and S.guess_style("convert to APA 7th") == "apa7")
@@ -249,6 +256,11 @@ def main():
     t("build: output self-check passed", qa["output_self_check"].get("first_appearance_order_ok") and qa["output_self_check"].get("all_numbers_listed"), qa["output_self_check"])
     cm = [json.loads(x) for x in open(os.path.join(base, "out", "citation_map.jsonl"), encoding="utf-8")]
     t("build: citation map has removed + inserted rows with basis", any(r["change"] == "removed" for r in cm) and any(r["change"] == "inserted" and r["basis"] for r in cm))
+
+    mt = MS.replace("## 2 Method", "| Method | Ref |\n|-|-|\n| ResNet | [1] |\n\n## 2 Method")
+    base_t, _l, build_t, _r = e2e(root, "mdtable", dict(files, **{"manuscript.md": mt}), dict(case, case_id="st-table"), plan)
+    ot = open(os.path.join(base_t, "out", "manuscript_revised.md"), encoding="utf-8").read()
+    t("build: citation inside a Markdown table renumbered with the text", "| ResNet | [2] |" in ot, ot[:900])
 
     # dangling left open -> CHECK + partial
     base2, _l, build2, res2 = e2e(root, "md2", files, dict(case, case_id="st-md2"), {"style": "gbt7714-numeric"})

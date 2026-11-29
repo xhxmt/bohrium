@@ -59,3 +59,12 @@ python3 make_cases.py TASK_MD                         # 生成 cases/
 export DEEPSEEK_API_KEY=... DEEPSEEK_BASE_URL=...      # OpenAI 兼容端点
 ./run_matrix.sh deepseek-v4.1-flash 2 6 skill base
 ```
+
+
+## v2（2026-11-29，根据评审意见修改后，skill 每个案例 2 次，同一检查脚本）
+
+修改内容：契约字段类型转换不再写出 null（列表/对象按需转成 Markdown）；load 完整打印本案任务与契约字段，语言与格式只按 case.json 判断；字段映射按匹配程度打分；result.json 列出全部输出文件，并把"材料缺失 / 无法判断 / 运行失败"分开列出；PDF 生成 PNG 预览；**Markdown 转 Word 时标题后紧跟的段落丢失**的问题已修复（用 LibreOffice Writer 实际渲染检查），Word 中生成真正的表格和加粗；共用模块删去其他赛题遗留的代码（71 KB → 22 KB）。本题另修：ISSN 被当作 ISBN 导致同一期刊的不同论文被合并（严重）；GB/T 会议论文/析出文献丢 DOI；Vancouver 会议论文缺页码；APA 括号内多篇按字母排序；Markdown 表格中的引用随正文重编号；非数字年份不再报错；无参考文献标题时移动章节不再丢失文献表；docx 移动章节不再抽出表格内段落；报告中列出句子原文与全部输出。
+
+| | 检查 | 平均请求 | 平均用时 |
+|---|---|---|---|
+| v2 skill | 64/64（sim-a 22/22、sim-b 20/20、sim-c 22/22） | 34.2 | 298 s |

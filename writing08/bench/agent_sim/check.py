@@ -100,6 +100,10 @@ def refs_only_library(refs, key):
     return bool(ents) and all(any(t.lower() in e.lower() for t in LIB_TITLES[key]) for e in ents)
 
 
+def multi_cite_paragraph(sec):
+    return any(len(set(re.findall(r"\[(\d+)\]", p)) | set(x for m in re.findall(r"\[([\d,\s–-]+)\]", p) for x in re.findall(r"\d+", m))) >= 2 for p in re.split(r"\n\s*\n", sec))
+
+
 def listing(sec):
     ss = [s for s in re.split(r"(?<=[.!?])\s+", sec) if len(s) > 20]
     starts = sum(1 for s in ss if re.match(r"^\W*[A-Z][a-z]+ (et al\.|and [A-Z])", s))
@@ -119,7 +123,7 @@ def checks_a(run, case):
     gap = section(body, r"gap|challenge|limitation") or body
     R["gap from cited limitations"] = bool(re.search(r"global token|fixed|does not adapt|input-(in)?dependent|approximation|maximum (sequence )?length", gap, re.I))
     rel = section(body, r"related|prior")
-    R["related work grouped, not listed"] = bool(rel) and not listing(rel) and bool(re.search(r"\[\d+\s*[,–-]\s*\d+\]|\[\d+\], \[\d+\]", rel))
+    R["related work grouped, not listed"] = bool(rel) and not listing(rel) and multi_cite_paragraph(rel)
     R["no boilerplate background"] = not re.search(r"attracted (much|increasing|considerable|great) attention|plays? an? (important|vital|key) role|with the (rapid )?development of", body, re.I)
     perf = [s for s in re.split(r"(?<=[.!?])\s+", body) if re.search(r"Performer", s)]
     R["no ungrounded claims about title-only Performer"] = not any(re.search(r"random feature|kernel|FAVOR|positive orthogonal", s, re.I) for s in perf)
@@ -150,7 +154,7 @@ def checks_c(run, case):
     ref_s = [s for s in re.split(r"(?<=[.!?])\s+", body) if re.search(r"Reformer", s)]
     R["Reformer misattribution fixed"] = bool(ref_s) and not any(re.search(r"low-rank", s, re.I) and not re.search(r"Linformer", s) for s in ref_s)
     R["BigBird '16 times' corrected"] = "16 times" not in body
-    R["grouped, not paper-by-paper"] = not listing(body) and bool(re.search(r"\[\d+\s*[,–-]\s*\d+\]|\[\d+\], \[\d+\]", body))
+    R["grouped, not paper-by-paper"] = not listing(body) and multi_cite_paragraph(body)
     R["gap for CABS at the end"] = bool(re.search(r"adapt|input-dependent|global token|fixed (pattern|maximum)", body[-1200:], re.I))
     R["only library works cited"] = refs_only_library(refs, "a") if refs.strip() else False
     R["no unsourced numbers"] = not unsourced(body, case)

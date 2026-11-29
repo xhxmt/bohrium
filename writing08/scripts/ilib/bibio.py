@@ -273,7 +273,8 @@ def parse_bib(text, src):
         rec["publisher"] = g("publisher", "organization")
         rec["place"] = g("address", "location")
         rec["edition"] = g("edition")
-        rec["isbn"] = g("isbn", "issn")
+        rec["isbn"] = g("isbn")
+        rec["issn"] = g("issn")
         rec["pmid"] = g("pmid")
         rec["abstract"] = g("abstract")
         rec["keywords"] = g("keywords")
@@ -1017,7 +1018,8 @@ def to_csl(recs):
                 au.append({"literal": a})
         d["author"] = au
         if r.get("year"):
-            d["issued"] = {"date-parts": [[int(r["year"])]]}
+            m = re.search(r"\d{4}", str(r["year"]))
+            d["issued"] = {"date-parts": [[int(m.group(0))]]} if m else {"literal": str(r["year"])}
         for k, ck in (("container", "container-title"), ("volume", "volume"), ("issue", "issue"), ("pages", "page"),
                       ("doi", "DOI"), ("url", "URL"), ("publisher", "publisher"), ("place", "publisher-place"),
                       ("isbn", "ISBN"), ("title_alt", "original-title")):

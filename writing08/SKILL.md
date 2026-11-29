@@ -12,6 +12,7 @@ description: Write the Introduction and Related Work of a paper (background, rel
 ## 工作流程（目标 8–14 轮）
 
 **第 1 步：读入（只做一次；重新 load 会改变证据编号）**
+先完整阅读 `/input/case.json`（任务、约束、受众与格式、`output_contract` 的全部字段和文件）；`/input/task.md` 是面向参赛者的总题面，不是本案例的任务。load 也会打印完整的案例任务和契约字段。
 ```bash
 K="python3 /skills/weekly-skill/scripts/introkit.py"
 $K load
@@ -55,7 +56,7 @@ $K build
 `introduction.md` / `.docx`（任务提到 LaTeX 时另有 `.tex` 与 `references.bib`）、`references_<style>.txt`、`evidence_map.jsonl`（每句：所在部分、引用、证据原句与来源、问题）、`related_work_matrix.csv`（文献 × 比较维度 + 用到的证据）、`contribution_map.json`（贡献 → 本文证据）、`quality.json`、`result.json`（全部 output_contract 字段；字段名对不上时用 plan.json 的 `"fields"`）。
 
 ## 异常
-没有相关文献库：只能写不含引用的背景与贡献，status 为 partial。文献只有题名：可以引用，但不要转述其具体结论，在 uncertainties 中说明。全文无文本层：只用摘要。本文结果缺失：贡献中不写数字，用 ASK 式说明交作者补充。预算：64 次调用、900 秒、单次 16384 token（含思考）；按部分分文件写，用到约 35 轮还没 build 时先 build 交付 partial。
+没有相关文献库：只能写不含引用的背景与贡献，status 为 partial。文献只有题名：可以引用，但不要转述其具体结论，在 uncertainties 中说明。全文无文本层：只用摘要。本文结果缺失：贡献中不写数字，在正文写"[待作者补充：…]"并列入 uncertainties。预算：64 次调用、900 秒、单次 16384 token（含思考）；按部分分文件写，用到约 35 轮还没 build 时先 build 交付 partial。
 
 ## 最终回复
 3–6 行：status，四个部分与分组，引用文献数与有证据的论断数，研究空白依据，贡献与本文证据，待确认项，输出位置。

@@ -157,7 +157,7 @@ def classify(path, text):
 def cmd_load(a):
     case_path = a.case if os.path.isfile(a.case) else None
     case = C.load_case(case_path)[0] if case_path else {}
-    task = C.task_text(case, a.task_md if os.path.isfile(a.task_md) else None, limit=12000) if case_path else ""
+    task = C.case_task(case) if case_path else ""
     F = FX.Facts()
     files, problems = [], []
     for root, _d, fs in os.walk(a.input):
@@ -168,6 +168,9 @@ def cmd_load(a):
             rel = os.path.relpath(p, a.input)
             text = read_text(p)
             kind = classify(p, text)
+            if kind in ("doc",) and task and re.search(r"(revis\w*|edit\w*|correct\w*|rewrite|improve|polish|修改|修订|改写|润色|更正)[^。.\n]{0,60}%s|%s[^。.\n]{0,60}(revis|edit|correct|rewrite|修改|修订|改写)" % (
+                    re.escape(f), re.escape(f)), task, re.I):
+                kind = "draft"  # the task names this file as the text to revise
             info = {"file": rel, "kind": kind, "bytes": os.path.getsize(p), "sha256_16": sha(p), "lines": text.count("\n") + 1 if text else 0}
             if not text and kind not in ("other",):
                 problems.append("PROBLEM %s: no readable text (%s)" % (rel, "binary/scanned" if os.path.getsize(p) else "empty"))
@@ -311,7 +314,9 @@ def fact_line(f, n=90):
 
 
 def print_load(st, case, case_path):
-    print("CASE: %s | task: %s" % (C.case_id(case, case_path) if case_path else "?", (st["task"] or "")[:300].replace("\n", " ")))
+    print("CASE: %s" % (C.case_id(case, case_path) if case_path else "?"))
+    print("TASK (from case.json, in full; /input/task.md is the general topic statement):\n" + ((st["task"] or "")[:4000]))
+    print("OUTPUT CONTRACT:\n" + "\n".join(C.contract_summary(C.find_contract(case)[0] if case else None)))
     for p in st["problems"]:
         print(p)
     print("MATERIALS:")
@@ -392,6 +397,21 @@ def fmt_value(f, override=None):
     return s + ((f["unit"] if f["unit"] == "%" else " " + f["unit"]) if f.get("unit") else "")
 
 
+APPLY = [(r"optim|lr|learning|momentum|weight_decay|beta|eps|warmup|schedul|gamma|step_size", "optimizer / schedule"), (r"batch|epoch|step|iter|patience|accum|clip|precision|fp16|bf16|seed", "training loop"),
+         (r"model|arch|backbone|hidden|layer|head|dropout|dim|embed|pretrain|num_classes|num_labels", "model"), (r"data|image_size|img|crop|augment|max_len|seq|token|split|ratio|fold", "data / input"),
+         (r"eval|metric|test|val", "evaluation")]
+
+
+def applies_to(f):
+    name = (f.get("name") or "") + " " + (f.get("key") or "")
+    pre = name.split(".")[0] if "." in name else ""
+    for rx, lab in APPLY:
+        if re.search(rx, name, re.I):
+            return lab + ((" (%s)" % pre) if pre and pre.lower() not in lab else "")
+    return {"env": "software environment", "hardware": "hardware", "seed": "randomness", "split": "data split", "repeat": "evaluation protocol",
+            "data": "dataset", "metric": "evaluation", "baseline": "baseline"}.get(f.get("cat"), None)
+
+
 def numbers_in(text):
     out = []
     for m in NUM.finditer(text):
@@ -436,7 +456,9 @@ def cmd_build(a):
     case = C.load_case(case_path)[0] if case_path else {}
     facts = {f["id"]: f for f in st["facts"]}
     plan = jload(os.path.join(wd(), "plan.json"), {}) or {}
-    parts = sorted(glob.glob(os.path.join(wd(), "section*.md")))
+    parts = sorted(glob.glob(os.path.join(wd(), "section*.md")), key=lambda p: [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", os.path.basename(p))])
+    if len(parts) > 1 and os.path.join(wd(), "section.md") in parts:
+        parts.remove(os.path.join(wd(), "section.md"))  # section-1.md, section-2.md ... replace a stale section.md
     if a.section and os.path.exists(a.section) and a.section not in parts:
         parts = [a.section]
     checks, reviews, fixed = [], [], []
@@ -493,11 +515,26 @@ def cmd_build(a):
     for f in st["facts"]:
         if f["cat"] != "draft":  # the draft is what is being checked, not a source
             material_nums |= fact_numbers(f)
+    raw_nums = set()  # every number in the raw text of the (non-draft) materials, also long documents and tables
+    for fi in st["files"]:
+        if fi["kind"] == "draft":
+            continue
+        tp = os.path.join(wd(), "text", re.sub(r"[^\w.\-]", "_", fi["file"]) + ".txt")
+        if os.path.exists(tp):
+            raw = re.sub(r"\b\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?", " ", open(tp, encoding="utf-8").read())
+            for m in NUM.finditer(raw):
+                x = num_norm(m.group(0))
+                if x is not None:
+                    raw_nums.add(x)
+            for m in re.finditer(r"\d+(?:\.\d+)?", raw):
+                raw_nums.add(float(m.group(0)))
     sentences = re.split(r"(?<=[.!?。！？])\s+|\n+", src)
     unsourced, from_material = [], []
     for sent in sentences:
         plain = re.sub(r"\{\{[^}]*\}\}", " ", sent)
         plain = re.sub(r"^\s*(\d+[.)、]|[-*+])(\s+|$)", " ", plain)  # list markers
+        plain = re.sub(r"(\d+(?:\.\d+)?)\s*(?:[×x]|\\times)\s*10\^?\{?([-−]?\d+)\}?", lambda m: "%ge%s" % (float(m.group(1)), m.group(2).replace("−", "-")), plain)  # 2 × 10^-5 -> 2e-5
+        plain = re.sub(r"\[\d+(?:\s*[,–-]\s*\d+)*\]|\b(?:top|Top)-?\d+\b|\b\d+-(?:fold|gram|shot|layer|bit|way)\b|\b[A-Za-z]+-\d+\b", " ", plain)  # citations, Top-5, 5-fold, ResNet-50
         if re.match(r"^\s*(#|\|?\s*-{3})", plain):
             plain = re.sub(r"^#+\s*[\d.]*", "", plain)
         for _s, _e, tok in numbers_in(plain):
@@ -509,7 +546,7 @@ def cmd_build(a):
             pct = tok.endswith("%")
             if x in allowed or (pct and round(x / 100, 9) in {round(v, 9) for v in allowed}):
                 continue
-            if x in material_nums or (pct and round(x / 100, 9) in {round(v, 9) for v in material_nums}):
+            if x in material_nums or x in raw_nums or (pct and round(x / 100, 9) in {round(v, 9) for v in material_nums | raw_nums}):
                 from_material.append((tok, sent.strip()[:140]))
             else:
                 unsourced.append((tok, sent.strip()[:140]))
@@ -531,6 +568,8 @@ def cmd_build(a):
         fs = [facts[f] for f in used if facts[f]["cat"] in spec.get("facts", [])]
         cover[el] = {"facts_used": [f["id"] for f in fs], "label": spec["label"]}
     heads = [h.lower() for h in re.findall(r"^#+\s*(.+)$", src, re.M)]
+    if domain_of(st["facts"], st["files"]) != "lab" and not re.search(r"^\s*\d+[.)]\s|^\s*[-*]\s+\*\*?(step|stage)|步骤", src, re.M | re.I):
+        reviews.append("REVIEW no ordered procedure: write the method as numbered steps with input / operation / output / stopping condition")
     need_heads = {"setup": r"setup|setting|implementation|training|环境|设置|实现|训练", "dataset": r"data|dataset|数据", "params": r"param|hyper|training|optimi|model|implementation|参数|超参|训练|模型",
                   "baselines": r"baseline|compar|对照|比较|基线", "repro": r"reproduc|复现|availability|code", "limits": r"limit|局限|限制|threat|scope|适用"}
     if domain_of(st["facts"], st["files"]) == "lab":
@@ -557,7 +596,8 @@ def cmd_build(a):
         if tag in answered:
             continue
         gw = words(g["question"] + " " + g["item"] + " " + g.get("zh", ""))
-        if any(len(gw & words(q)) >= 1 for q in asks):
+        iw = words(g["item"] + " " + g.get("zh", "")) - {"data", "version", "model", "dataset"}
+        if any(len(gw & words(q)) >= 2 or (iw & words(q)) for q in asks):
             continue
         open_gaps.append(g)
     if open_gaps:
@@ -570,17 +610,7 @@ def cmd_build(a):
     with open(md_path, "w", encoding="utf-8") as fh:
         fh.write(text.strip() + "\n")
     out_files = {"section_md": md_path}
-    blocks = []
-    for blk in re.split(r"\n\s*\n", text.strip()):
-        hm = re.match(r"^(#{1,6})\s+(.*)", blk.strip())
-        if hm:
-            blocks.append(("heading", hm.group(2), len(hm.group(1))))
-        elif blk.strip().startswith("|"):
-            for row in blk.strip().split("\n"):
-                if not re.match(r"^\|\s*-", row):
-                    blocks.append(("para", "  ".join(c.strip() for c in row.strip().strip("|").split("|")), 0))
-        else:
-            blocks.append(("para", " ".join(x.strip() for x in blk.strip().split("\n")), 0))
+    blocks = DX.md_to_blocks(text)
     docx = os.path.join(OUT, base + ".docx")
     DX.write_min_docx(docx, blocks)
     out_files["section_docx"] = docx
@@ -603,13 +633,15 @@ def cmd_build(a):
     for fid in list(dict.fromkeys(used)) + [f["id"] for f in st["facts"] if f["cat"] == "param" and f["key"] in
                                              ("learning_rate", "batch_size", "epochs", "optimizer", "weight_decay", "momentum", "seed")]:
         f = facts[fid]
+        if f["cat"] in ("note", "draft", "other"):
+            continue  # whole sentences are sources of the prose, not parameters
         k = (f["key"] or f["name"], str(f["value"]))
         if k in seen:
             continue
         seen.add(k)
         conf = next((c for c in st["conflicts"] if c["key"] == f["key"]), None)
         ptab.append(OrderedDict([("fact", fid), ("category", f["cat"]), ("name", f["name"]), ("canonical", f["key"]), ("value", f["value"]),
-                                 ("unit", f.get("unit")), ("applies_to", (plan.get("applies_to") or {}).get(fid)), ("source", "%s:%s" % (f["src"], f["line"] or "-")),
+                                 ("unit", f.get("unit")), ("applies_to", (plan.get("applies_to") or {}).get(fid) or applies_to(f)), ("source", "%s:%s" % (f["src"], f["line"] or "-")),
                                  ("source_kind", f["kind"]), ("source_text", f["text"]), ("in_text", fid in used),
                                  ("conflict", " vs ".join(str(v["value"]) for v in conf["values"]) if conf else None),
                                  ("resolution", resolved.get(f["key"]) if conf else None)]))
@@ -625,12 +657,32 @@ def cmd_build(a):
             if f["cat"] == cat and (not rx or re.search(rx, f["name"] + " " + f["kind"], re.I)):
                 return f
         return None
+    def allf(cat, rx=None, key=None):
+        out, seen_v = [], set()
+        for f in st["facts"]:
+            if f["cat"] != cat or (rx and not re.search(rx, f["name"] + " " + f["kind"], re.I)) or (key and f.get("key") != key):
+                continue
+            label = ("%s %s" % (f["name"], f["value"])) if cat == "env" else str(f["value"])
+            if label in seen_v:
+                continue
+            seen_v.add(label)
+            out.append((label, "%s:%s" % (f["src"], f["line"] or "-")))
+        return out
+    lab_domain = domain_of(st["facts"], st["files"]) == "lab"
+    items = [("code version", allf("version")), ("environment / software", allf("env")), ("hardware", allf("hardware")),
+             ("command", allf("command")), ("random seed", allf("seed")), ("repetitions (done)", allf("repeat", key="num_runs")),
+             ("repetitions (planned, not done)", allf("repeat", key="num_runs_planned")),
+             ("data access", allf("data", "access")), ("data version", allf("data", "version")), ("data size", allf("data", "size")), ("data split", allf("split"))]
+    if lab_domain:
+        items = [("procedure steps (documented lines)", [(str(f["value"])[:80], "%s:%s" % (f["src"], f["line"])) for f in st["facts"] if f["kind"] == "doc_line"][:12]),
+                 ("quantities (value + unit)", [("%s %s" % (f["value"], f.get("unit") or ""), "%s:%s" % (f["src"], f["line"])) for f in st["facts"] if f["kind"] == "doc_quantity"][:20]),
+                 ("measurement settings", [("%s = %s %s" % (f["name"], f["value"], f.get("unit") or ""), "%s:%s" % (f["src"], f["line"])) for f in st["facts"] if f["kind"] == "csv_param"]),
+                 ("missing documents", [(str(f["value"])[:80], "%s:%s" % (f["src"], f["line"])) for f in st["facts"] if f["kind"] == "doc_missing"])]
     checklist = OrderedDict()
-    for item, f in (("code version", first("version")), ("environment / software", first("env")), ("hardware", first("hardware")),
-                    ("command", first("command")), ("random seed", first("seed")), ("repetitions", first("repeat")),
-                    ("data access", first("data", "access")), ("data version", first("data", "version")), ("data split", first("split"))):
-        checklist[item] = OrderedDict([("status", "given" if f else "MISSING - ask author"), ("value", f["value"] if f else None),
-                                       ("source", "%s:%s" % (f["src"], f["line"]) if f else None)])
+    for item, vals in items:
+        planned = "planned" in item
+        checklist[item] = OrderedDict([("status", ("given" if not planned else "planned only - not done") if vals else ("MISSING - ask author" if not planned and "missing" not in item else "none")),
+                                       ("value", "; ".join(v for v, _src in vals) or None), ("source", "; ".join(src for _v, src in vals) or None)])
     questions = [OrderedDict([("element", g["element"]), ("item", g["item"]), ("question", g["question"]),
                               ("status", "open" if g in open_gaps else "marked in text / answered")]) for g in st["gaps"]]
     for q in asks:
@@ -667,7 +719,7 @@ def cmd_build(a):
     # diff against a draft in the materials (revision tasks)
     draft = None
     for f in sorted(st["files"], key=lambda f: f["kind"] != "draft"):
-        if f["kind"] == "draft" or f["kind"] == "doc" and re.search(r"draft|method|section|manuscript|paper|稿|方法|章节|正文", f["file"], re.I) and not re.search(r"note|card|readme|data", f["file"], re.I):
+        if f["kind"] == "draft" or False and re.search(r"draft|method|section|manuscript|paper|稿|方法|章节|正文", f["file"], re.I) and not re.search(r"note|card|readme|data", f["file"], re.I):
             draft = f
             break
     diff = []
@@ -712,6 +764,7 @@ def cmd_build(a):
 
 
 def md_to_tex(text):
+    text = re.sub(r"(?m)^(#{1,6}\s.*)\n(?=[^\n])", r"\1\n\n", text)
     out = []
     for blk in re.split(r"\n\s*\n", text.strip()):
         hm = re.match(r"^(#{1,6})\s+(.*)", blk.strip())
@@ -736,8 +789,8 @@ FIELD_MAP = [
     (r"question|ask|confirm|manual|human|追问|确认|人工|todo|pending", "questions"),
     (r"source|provenance|trace|evidence|map|来源|证据|溯源|映射|fact", "fact_map"),
     (r"gap|missing|缺口|缺失|uncertain|不确定|limitation|局限|risk|conflict|冲突", "uncertainties"),
-    (r"change|diff|修改|改动|log|history|version|版本|record", "changes"),
     (r"dataset|data|数据", "dataset"),
+    (r"change|diff|修改|改动|log|history|version|版本|record", "changes"),
     (r"baseline|compar|对照|基线", "baselines"),
     (r"setup|setting|environment|hardware|设置|环境|硬件", "setup"),
     (r"summary|stat|overview|概要|统计|quality|check|检查", "summary"),
@@ -745,11 +798,7 @@ FIELD_MAP = [
 
 
 def field_key(f):
-    t = "_".join(C.field_tokens(str(f))) + " " + str(f)
-    for rx, k in FIELD_MAP:
-        if re.search(rx, t, re.I):
-            return k
-    return None
+    return C.best_key(f, FIELD_MAP, broad=(FIELD_MAP[0][1],))
 
 
 def write_result(st, case, case_path, plan, text, ptab, checklist, questions, fmap, q, out_files, checks):
@@ -803,7 +852,14 @@ def write_result(st, case, case_path, plan, text, ptab, checklist, questions, fm
         print("contract: %s <- %s" % (f, k))
     for f, v in user.items():
         res.setdefault(f, v)
-    extra = OrderedDict([("outputs", {k: rel(v) for k, v in out_files.items()}), ("sources", st["files"]), ("summary", vals["summary"]),
+    for _pdf in glob.glob(os.path.join(OUT, "*.pdf")):
+        if not glob.glob(os.path.splitext(_pdf)[0] + "_preview*.png"):
+            C.png_preview(_pdf, OUT)
+    _unc = [v for k, v in res.items() if re.search(r"uncertain|不确定", str(k))]
+    _unc = _unc[0] if _unc and isinstance(_unc[0], list) else (locals().get("uncert") or [])
+    _limits = C.split_uncertainties(_unc)
+
+    extra = OrderedDict([("all_outputs", C.list_outputs(OUT)), ("limits", _limits), ("outputs", {k: rel(v) for k, v in out_files.items()}), ("sources", st["files"]), ("summary", vals["summary"]),
                          ("manual_confirmation", [x for x in questions if x["status"] != "marked in text / answered"]), ("uncertainties", uncert),
                          ("change_records", vals["changes"])])
     if C.strict_schema(contract) if contract else False:

@@ -12,6 +12,7 @@ description: Polish academic text (English or Chinese; Markdown, plain text, LaT
 ## 工作流程（目标 6–12 轮）
 
 **第 1 步：读入（只做一次；重新 load 会改变句子编号）**
+先完整阅读 `/input/case.json`（任务、约束、受众与格式、`output_contract` 的全部字段和文件）；`/input/task.md` 是面向参赛者的总题面，不是本案例的任务。load 也会打印完整的案例任务和契约字段。
 ```bash
 P="python3 /skills/weekly-skill/scripts/polish.py"
 $P load

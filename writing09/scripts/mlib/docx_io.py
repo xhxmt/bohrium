@@ -522,39 +522,99 @@ class Docx:
 
 
 def rich_pieces(text):
-    """'a ^[1]^ *Nature*' -> [(text, superscript, italic)]; '*' only toggles when it brackets non-space text."""
-    out, cur, sup, it = [], "", False, False
+    """'a ^[1]^ *Nature* **bold**' -> [(text, superscript, italic)] ; bold is returned as italic=False with a marker
+    via rich_pieces3. '*' only toggles when it brackets non-space text."""
+    return [(t, sp, it) for t, sp, it, _b in rich_pieces3(text)]
+
+
+def rich_pieces3(text):
+    out, cur, sup, it, bold = [], "", False, False, False
     i = 0
     while i < len(text):
         c = text[i]
+        if text.startswith("**", i) and ("**" in text[i + 2:] or bold):
+            if cur:
+                out.append((cur, sup, it, bold))
+            cur, bold = "", not bold
+            i += 2
+            continue
         if c == "^":
             if cur:
-                out.append((cur, sup, it))
+                out.append((cur, sup, it, bold))
             cur, sup = "", not sup
         elif c == "*" and ((not it and i + 1 < len(text) and not text[i + 1].isspace() and "*" in text[i + 1:]) or (it and i > 0 and not text[i - 1].isspace())):
             if cur:
-                out.append((cur, sup, it))
+                out.append((cur, sup, it, bold))
             cur, it = "", not it
         else:
             cur += c
         i += 1
     if cur:
-        out.append((cur, sup, it))
+        out.append((cur, sup, it, bold))
     return out
+
+
+def md_to_blocks(text):
+    """Markdown -> [(kind, text_or_rows, level)] for write_min_docx: headings, tables, list items and paragraphs,
+    line by line (a heading directly followed by text keeps the text)."""
+    blocks, para, table = [], [], []
+
+    def flush_para():
+        if para:
+            blocks.append(("para", " ".join(x.strip() for x in para), 0))
+            para.clear()
+
+    def flush_table():
+        if table:
+            rows = [[c.strip() for c in r.strip().strip("|").split("|")] for r in table if not re.match(r"^\|?\s*:?-{2,}", r.strip())]
+            if rows:
+                blocks.append(("table", rows, 0))
+            table.clear()
+    for line in text.replace("\r", "").split("\n"):
+        s = line.rstrip()
+        if s.strip().startswith("|"):
+            flush_para()
+            table.append(s)
+            continue
+        flush_table()
+        hm = re.match(r"^(#{1,6})\s+(.*)", s)
+        if hm:
+            flush_para()
+            blocks.append(("heading", hm.group(2).strip(), len(hm.group(1))))
+        elif not s.strip():
+            flush_para()
+        elif re.match(r"^\s*([-*+]|\d+[.)]|\[\d+\])\s+", s):
+            flush_para()
+            para.append(s.strip())
+        else:
+            para.append(s)
+    flush_para()
+    flush_table()
+    return blocks
 
 
 def write_min_docx(path, blocks):
     """Minimal docx from (kind, text, level) blocks; ^..^ -> superscript. Used for md/txt previews."""
     def esc(s):
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    def runs_of(text):
+        runs = []
+        for piece, sup, it, bold in rich_pieces3(text):
+            rpr = "".join(x for x, on in (("<w:b/>", bold), ("<w:i/>", it), ('<w:vertAlign w:val="superscript"/>', sup)) if on)
+            runs.append('<w:r>%s<w:t xml:space="preserve">%s</w:t></w:r>' % ("<w:rPr>%s</w:rPr>" % rpr if rpr else "", esc(piece)))
+        return "".join(runs)
     body = []
     for kind, text, level in blocks:
+        if kind == "table":  # text = list of rows (list of cell strings); first row is the header
+            bd = '<w:tblBorders>' + "".join('<w:%s w:val="single" w:sz="4" w:space="0" w:color="auto"/>' % e for e in ("top", "left", "bottom", "right", "insideH", "insideV")) + '</w:tblBorders>'
+            rows = []
+            for ri, row in enumerate(text):
+                cells = "".join('<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr><w:p>%s</w:p></w:tc>' % runs_of(("**%s**" % c) if ri == 0 and c.strip() else c) for c in row)
+                rows.append("<w:tr>%s</w:tr>" % cells)
+            body.append('<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/>%s</w:tblPr>%s</w:tbl><w:p/>' % (bd, "".join(rows)))
+            continue
         ppr = '<w:pPr><w:pStyle w:val="Heading%d"/></w:pPr>' % max(1, min(level, 6)) if kind == "heading" else ""
-        runs = []
-        for piece, sup, it in rich_pieces(text):
-            rpr = "".join(x for x, on in (("<w:i/>", it), ('<w:vertAlign w:val="superscript"/>', sup)) if on)
-            runs.append('<w:r>%s<w:t xml:space="preserve">%s</w:t></w:r>' % ("<w:rPr>%s</w:rPr>" % rpr if rpr else "", esc(piece)))
-        body.append("<w:p>%s%s</w:p>" % (ppr, "".join(runs)))
+        body.append("<w:p>%s%s</w:p>" % (ppr, runs_of(text)))
     doc = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document xmlns:w="%s"><w:body>%s<w:sectPr/></w:body></w:document>' % (W, "".join(body)))
     styles = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:styles xmlns:w="%s">' % W +
               "".join('<w:style w:type="paragraph" w:styleId="Heading%d"><w:name w:val="heading %d"/><w:pPr><w:outlineLvl w:val="%d"/></w:pPr><w:rPr><w:b/><w:sz w:val="%d"/></w:rPr></w:style>' % (i, i, i - 1, 34 - 3 * i) for i in range(1, 7)) +

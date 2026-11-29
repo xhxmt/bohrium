@@ -203,7 +203,7 @@ def pdf_text(path, limit=60000):
 def cmd_load(a):
     case_path = a.case if os.path.isfile(a.case) else None
     case = C.load_case(case_path)[0] if case_path else {}
-    task = C.task_text(case, a.task_md if os.path.isfile(a.task_md) else None, limit=12000) if case_path else ""
+    task = C.case_task(case) if case_path else ""
     files = list_inputs(a.input, case_path)
     hints = role_hints(case, case_path, a.input)
     ms_files, lib_files, pdfs, other = classify(files, hints)
@@ -597,7 +597,9 @@ def detect_style(st):
 
 def print_load(st, case, case_path):
     ms = st["manuscript"]
-    print("CASE: %s | task: %s" % (C.case_id(case, case_path) if case_path else "?", (st["task"] or "")[:300].replace("\n", " ")))
+    print("CASE: %s" % (C.case_id(case, case_path) if case_path else "?"))
+    print("TASK (from case.json, in full; /input/task.md is the general topic statement):\n" + ((st["task"] or "")[:4000]))
+    print("OUTPUT CONTRACT:\n" + "\n".join(C.contract_summary(C.find_contract(case)[0] if case else None)))
     for p in st["problems"]:
         print(p)
     if ms:
@@ -807,7 +809,7 @@ class Doc:
         mk = {m["mid"]: m for m in st["markers"]}
         for b in st["blocks"]:
             self.order.append(b["id"])
-            if b["kind"] in ("para", "caption") and b.get("sents"):
+            if b["kind"] in ("para", "caption", "table") and b.get("sents"):
                 sents = []
                 text = b["text"]
                 prev = 0
@@ -1349,7 +1351,7 @@ def cmd_build(a):
         if d and not re.match(r"^10\.\d{4,9}/\S+$", d):
             checks.append("CHECK %s DOI '%s' is malformed" % (g, d))
         y = G[g]["canonical"].get("year")
-        if y and not (1500 <= int(y) <= 2027):
+        if y and not (1500 <= (D.yint(y) or 0) <= 2027) and not re.search(r"press|forthcoming|待刊|印刷中", str(y), re.I):
             checks.append("CHECK %s implausible year %s" % (g, y))
     for g in G.values():
         for cf in g["conflicts"]:
@@ -1473,7 +1475,7 @@ def self_check(path, fmt, numeric, nrefs, style):
     blocks = M.mark_sections(ms["blocks"])
     seen, nums_all = [], set()
     for b in blocks:
-        if b["kind"] not in ("para", "caption"):
+        if b["kind"] not in ("para", "caption", "table"):
             continue
         for m in M.find_markers(b["text"], mode="num"):
             if m["kind"] != "num":
@@ -1579,6 +1581,8 @@ def write_manuscript(st, doc, live_blocks, render, ref_lines, numeric, style, su
                 parts.append(txt.strip("\n") + "\n\n")
                 if ob["kind"] == "refhead":
                     parts.append("\n".join(ref_texts) + "\n\n")
+            if ref_texts and not refhead:
+                parts.append(("## 参考文献" if any(B.CJK.search(b["text"]) for b in st["blocks"][:20]) else "## References") + "\n\n" + "\n".join(ref_texts) + "\n")
             out = "".join(parts).rstrip() + "\n"
         with open(out_path, "w", encoding="utf-8") as fh:
             fh.write(out)
@@ -1590,23 +1594,7 @@ def write_manuscript(st, doc, live_blocks, render, ref_lines, numeric, style, su
             files.update(compile_tex(out_path, od, os.path.join(od, "references.bib")))
         if fmt in ("md", "txt"):
             # Word copy + PDF preview of the revised manuscript
-            bl = []
-            in_refs = False
-            for line_block in re.split(r"\n\s*\n", out):
-                hm = re.match(r"^(#{1,6})\s+(.*)", line_block.strip())
-                if hm:
-                    bl.append(("heading", hm.group(2), len(hm.group(1))))
-                    in_refs = bool(M.REF_HEAD.match(hm.group(2)))
-                elif in_refs:  # one paragraph per reference entry
-                    bl += [("para", x.strip(), 0) for x in line_block.strip().split("\n") if x.strip()]
-                elif line_block.strip():
-                    bl.append(("para", " ".join(x.strip() for x in line_block.strip().split("\n")) if not re.match(r"^\s*\[\d", line_block) else line_block.strip(), 0))
-            expanded = []
-            for k, t, l in bl:
-                if k == "para" and re.match(r"^\s*\[\d", t) and "\n" in t:
-                    expanded += [("para", x, 0) for x in t.split("\n") if x.strip()]
-                else:
-                    expanded.append((k, t, l))
+            expanded = M.md_to_blocks(out)
             dpath = os.path.join(od, "%s_revised.docx" % base)
             M.write_min_docx(dpath, expanded)
             files["manuscript_docx"] = dpath
@@ -1721,6 +1709,7 @@ def reorder_docx(d, doc, blocks):
     if not els:
         return
     parent = d._parent(els[0])
+    els = [e for e in els if d._parent(e) is parent]  # paragraphs inside tables stay where they are
     pos = min(list(parent).index(e) for e in els if e in list(parent))
     for e in els:
         if e in list(parent):
@@ -1846,9 +1835,10 @@ def write_report(st, q, cmap, ref_lines, dedup, kept_apart, renum, meta, out_fil
         L.append("- %s" % r)
     if not q["checks"] and not q["reviews"]:
         L.append("- none")
-    L += ["", "## Citation points (sentence -> record -> basis)", "", "| point | sentence | record | no./label | change | verdict | basis |", "|-|-|-|-|-|-|-|"]
+    L += ["", "## Citation points (sentence -> record -> basis)", "", "| point | sentence id | sentence | record | no./label | change | verdict | basis |", "|-|-|-|-|-|-|-|-|"]
     for r in cmap:
-        L.append("| %s | %s | %s | %s | %s | %s | %s |" % (r["point"], r["sentence"], r["record"], r["number"] or r["label"] or "", r["change"], r["verdict"] or "", md_cell((r["basis"] or "")[:160])))
+        L.append("| %s | %s | %s | %s | %s | %s | %s | %s |" % (r["point"], r["sentence"], md_cell((r.get("sentence_text") or "")[:140]), r["record"], r["number"] or r["label"] or "",
+                                                       r["change"], r["verdict"] or "", md_cell((r["basis"] or "")[:160])))
     L += ["", "## Reference list (%s)" % S.STYLES[style], ""]
     for g, n, t in ref_lines:
         L.append("- %s%s  `%s`" % (n, t, g))
@@ -1865,7 +1855,10 @@ def write_report(st, q, cmap, ref_lines, dedup, kept_apart, renum, meta, out_fil
     L += ["", "## Metadata corrections", ""]
     for m in meta:
         L.append("- %s.%s: '%s' -> '%s' (%s)" % (m["record"], m["field"], m["old"], m["new"], m["basis"]))
-    L += ["", "## Outputs", ""] + ["- `%s`" % os.path.relpath(v, OUT) for v in out_files.values() if v]
+    desc = {"citation_map": "every citation point: sentence, record, number, old marker, change, verdict, basis", "numbering_map": "old -> new numbers",
+            "dedup_report": "merged groups, rules and evidence", "change_log": "all changes", "references": "reference list / exports", "quality": "checks",
+            "library_dedup": "deduplicated library", "_revised": "revised manuscript", "_preview": "rendered preview"}
+    L += ["", "## Outputs", ""] + ["- `%s` %s" % (f, next((v for k, v in desc.items() if k in f), "")) for f in sorted(C.list_outputs(OUT)) if f != "report.md"]
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(L) + "\n")
 
@@ -1889,11 +1882,7 @@ FIELD_MAP = [
 
 
 def field_key(f):
-    t = "_".join(C.field_tokens(str(f))) + " " + str(f)
-    for rx, k in FIELD_MAP:
-        if re.search(rx, t, re.I):
-            return k
-    return None
+    return C.best_key(f, FIELD_MAP, broad=(FIELD_MAP[0][1],))
 
 
 def write_draft_result(st, case, case_path):
@@ -1987,7 +1976,14 @@ def write_result(st, case, case_path, plan, q, cmap, ref_lines, dedup, kept_apar
     for f, v in user.items():
         res.setdefault(f, v)
     strict = C.strict_schema(contract) if contract else False
-    extra = OrderedDict([("outputs", {k: rel(v) for k, v in out_files.items() if v}), ("summary", vals["summary"]),
+    for _pdf in glob.glob(os.path.join(OUT, "*.pdf")):
+        if not glob.glob(os.path.splitext(_pdf)[0] + "_preview*.png"):
+            C.png_preview(_pdf, OUT)
+    _unc = [v for k, v in res.items() if re.search(r"uncertain|不确定", str(k))]
+    _unc = _unc[0] if _unc and isinstance(_unc[0], list) else (locals().get("uncert") or [])
+    _limits = C.split_uncertainties(_unc)
+
+    extra = OrderedDict([("all_outputs", C.list_outputs(OUT)), ("limits", _limits), ("outputs", {k: rel(v) for k, v in out_files.items() if v}), ("summary", vals["summary"]),
                          ("sources", vals["sources"]), ("change_records", changes), ("manual_confirmation", manual),
                          ("uncertainties", uncert)])
     if strict:
@@ -2090,7 +2086,7 @@ def main(argv=None):
     p.add_argument("--block", default=None)
     p.add_argument("--library", action="store_true")
     p.add_argument("--abstracts", action="store_true")
-    p.add_argument("--abstract-chars", type=int, default=300)
+    p.add_argument("--abstract-chars", type=int, default=800)
     p.add_argument("--suggest", action="store_true")
     p.add_argument("--ref", default=None)
     p.add_argument("--find", default=None)

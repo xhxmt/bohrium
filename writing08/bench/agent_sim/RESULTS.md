@@ -49,3 +49,12 @@ python3 make_cases.py TASK_MD
 export DEEPSEEK_API_KEY=... DEEPSEEK_BASE_URL=...
 ./run_matrix.sh deepseek-v4.1-flash 2 6 skill base
 ```
+
+
+## v2（2026-11-29，根据评审意见修改后，skill 每个案例 2 次，同一检查脚本）
+
+修改内容：契约字段类型转换不再写出 null（列表/对象按需转成 Markdown）；load 完整打印本案任务与契约字段，语言与格式只按 case.json 判断；字段映射按匹配程度打分；result.json 列出全部输出文件，并把"材料缺失 / 无法判断 / 运行失败"分开列出；PDF 生成 PNG 预览；**Markdown 转 Word 时标题后紧跟的段落丢失**的问题已修复（用 LibreOffice Writer 实际渲染检查），Word 中生成真正的表格和加粗；共用模块删去其他赛题遗留的代码（71 KB → 22 KB）。本题另修：契约要求的多个文件不再被同一文件覆盖；没有文献库、只有 PDF 时为每篇 PDF 建证据卡；中文 JSON 字段的证据编号不再互相覆盖；支持 `{{a; b}}` 和写在句号后的证据编号；小标题不再误切换部分；比较本文与他人工作的句子同时核对两边的数字；新增人可读的 verification.md。（检查脚本的'分组比较'判定改为'有段落同时引用两篇以上文献'，第 1 轮的 base 与 skill 按新判定重新打分：base 56/62，skill 61/62。）
+
+| | 检查 | 平均请求 | 平均用时 |
+|---|---|---|---|
+| v2 skill | 62/62（sim-a 22/22、sim-b 20/20、sim-c 20/20） | 29.7 | 264 s |

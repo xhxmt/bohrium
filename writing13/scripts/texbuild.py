@@ -179,7 +179,7 @@ def tex_versions():
 def cmd_scan(a):
     case_path = a.case if os.path.isfile(a.case) else None
     case = C.load_case(case_path)[0] if case_path else {}
-    task = C.task_text(case, a.task_md if os.path.isfile(a.task_md) else None, limit=12000) if case_path else ""
+    task = C.case_task(case) if case_path else ""
     if os.path.isdir(src_dir()) and not a.force:
         print("NOTE %s already exists (your edits are kept); use --force to recopy from %s" % (src_dir(), a.input))
     else:
@@ -204,7 +204,9 @@ def cmd_scan(a):
     st = {"task": task, "case_path": case_path, "input": a.input, "main": facts["main"], "facts": facts, "tex": vers, "problems": problems,
           "orig_hashes": {os.path.relpath(p, os.path.join(wd(), "orig")): sha(p) for p in glob.glob(os.path.join(wd(), "orig", "**", "*"), recursive=True) if os.path.isfile(p)}}
     jdump(st, os.path.join(wd(), "state.json"))
-    print("CASE: %s | task: %s" % (C.case_id(case, case_path) if case_path else "?", (task or "")[:300].replace("\n", " ")))
+    print("CASE: %s" % (C.case_id(case, case_path) if case_path else "?"))
+    print("TASK (from case.json, in full; /input/task.md is the general topic statement):\n" + ((task or "")[:4000]))
+    print("OUTPUT CONTRACT:\n" + "\n".join(C.contract_summary(C.find_contract(case)[0] if case else None)))
     print("PROJECT copied to %s (edit there; the original stays in %s/orig)" % (src_dir(), wd()))
     print("MAIN %s%s | class %s[%s]%s | engine %s | bibliography: %s %s" % (
         facts["main"], (" (other candidates: %s)" % ", ".join(os.path.relpath(m, src_dir()) for m in mains[1:])) if len(mains) > 1 else "",
@@ -801,9 +803,9 @@ def package_versions(logp):
 FIELD_MAP = [
     (r"tex|source|project|code|源码|源文件|工程|manuscript|稿件|latex", "source"),
     (r"pdf|output|artifact|产物|compiled|render|预览", "pdf"),
+    (r"change|diff|修改|改动|版本", "changes"),
     (r"compile|build|编译|log|日志|record|记录|reproduc|复现|command|命令", "build"),
     (r"error|fix|diagnos|报错|错误|修复|issue|problem|问题", "fixes"),
-    (r"change|diff|修改|改动|版本", "changes"),
     (r"check|verif|lint|核对|检查|quality|warning|警告", "checks"),
     (r"uncertain|不确定|limit|risk|manual|人工|确认", "uncertainties"),
     (r"summary|stat|概要|统计", "summary"),
@@ -811,11 +813,7 @@ FIELD_MAP = [
 
 
 def field_key(f):
-    t = "_".join(C.field_tokens(str(f))) + " " + str(f)
-    for rx, k in FIELD_MAP:
-        if re.search(rx, t, re.I):
-            return k
-    return None
+    return C.best_key(f, FIELD_MAP)
 
 
 def write_result(st, case, case_path, plan, status, reason, rec, record, changed, issues, checks, over, proj, main):
@@ -854,7 +852,14 @@ def write_result(st, case, case_path, plan, status, reason, rec, record, changed
         res[f] = v
     for f, v in user.items():
         res.setdefault(f, v)
-    extra = OrderedDict([("outputs", {"project": os.path.relpath(proj, OUT), "pdf": pdfname if rec.get("pdf") else None, "log": "build.log",
+    for _pdf in glob.glob(os.path.join(OUT, "*.pdf")):
+        if not glob.glob(os.path.splitext(_pdf)[0] + "_preview*.png"):
+            C.png_preview(_pdf, OUT)
+    _unc = [v for k, v in res.items() if re.search(r"uncertain|不确定", str(k))]
+    _unc = _unc[0] if _unc and isinstance(_unc[0], list) else (locals().get("uncert") or [])
+    _limits = C.split_uncertainties(_unc)
+
+    extra = OrderedDict([("all_outputs", C.list_outputs(OUT)), ("limits", _limits), ("outputs", {"project": os.path.relpath(proj, OUT), "pdf": pdfname if rec.get("pdf") else None, "log": "build.log",
                                       "record": "build_record.json", "report": "build_report.md", "diff": "changes.diff"}),
                          ("summary", vals["summary"]), ("build_record", record), ("uncertainties", vals["uncertainties"]),
                          ("change_records", changed), ("fixes", fixes)])

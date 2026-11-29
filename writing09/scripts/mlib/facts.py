@@ -251,8 +251,8 @@ def read_code(F, path, rel, text):
 
 
 METRIC_WORDS = r"(acc(?:uracy)?|top-?1|top-?5|macro[_-]?f1|micro[_-]?f1|weighted[_-]?f1|f1|f1_score|precision|recall|auc|auroc|map|mAP|bleu|rouge[-_]?\w*|ppl|perplexity|loss|mse|rmse|mae|r2|iou|miou|dice|psnr|ssim|wer|cer|em|exact_match|spearman|pearson)"
-HW_RX = re.compile(r"(NVIDIA\s+[^,;\n()]{2,40}|Tesla\s+\w+|A100[\w\- ]*|V100[\w\- ]*|H100[\w\- ]*|RTX\s*\d{4}\w*|GeForce[\w ]+|TPU\s*v\d\w*|Intel\(R\)[^,\n]+|AMD\s+EPYC[^,\n]+|Apple M\d\w*)", re.I)
-VER_RX = re.compile(r"\b(python|torch|pytorch|tensorflow|jax|cuda|cudnn|transformers|numpy|scikit-learn|sklearn|pandas|timm|lightning|pytorch-lightning|keras|mmcv|mmdet|detectron2|opencv(?:-python)?|scipy|r|matlab)\s*(?:==|=|version[:\s]*|:|\s)\s*v?(\d+(?:\.\d+){1,3}[\w+.\-]*)", re.I)
+HW_RX = re.compile(r"(NVIDIA\s+[^,;\n()]{2,40}|Tesla\s+\w+|A100[\w\-]*|V100[\w\-]*|H100[\w\-]*|RTX\s*\d{4}\w*|GeForce[\w ]+|TPU\s*v\d\w*|Intel\(R\)[^,\n]+|AMD\s+EPYC[^,\n]+|Apple M\d\w*)", re.I)
+VER_RX = re.compile(r"\b(python|torch|pytorch|tensorflow|jax|cuda|cudnn|transformers|numpy|scikit-learn|sklearn|pandas|timm|lightning|pytorch-lightning|keras|mmcv|mmdet|detectron2|opencv(?:-python)?|scipy|matlab|R(?= version| \d+\.\d+\.\d))\s*(?:==|=|version[:\s]*|:|\s)\s*v?(\d+(?:\.\d+){1,3}[\w+.\-]*)", re.I)
 
 
 def read_log(F, path, rel, text, max_lines=20000):
@@ -407,7 +407,7 @@ def read_quantities(F, rel, ln, s):
 
 def read_doc(F, path, rel, text):
     lines = text.splitlines()
-    if len(lines) <= 400:  # every line of a short note / card is citable as written
+    if len(lines) <= 1500:  # every line of a note / card / paper text is citable as written
         for ln, raw in enumerate(lines, 1):
             if len(raw.strip()) > 5 and not re.match(r"^\s*(#|```|\|?\s*-{3})", raw):
                 F.add("note", "line", re.sub(r"^\s*[-*+]\s*", "", raw.strip())[:300], rel, ln, text=raw, kind="doc_line")
@@ -427,7 +427,8 @@ def read_doc(F, path, rel, text):
                     continue
                 if kind == "version" and not datafile and not re.search(r"data|dataset|corpus|release|version|版本|数据", low):
                     continue
-                F.add("data" if kind != "ratio" and kind != "folds" else "split", "data_" + kind, m.group(0).strip(), rel, ln, text=s, kind="doc_" + kind)
+                F.add("data" if kind != "ratio" and kind != "folds" else "split", "data_" + kind, m.group(0).strip(), rel, ln, text=s, kind="doc_" + kind,
+                      key="data_" + kind if kind in ("size", "version", "ratio", "folds") else None)
         for mm in VER_RX.finditer(s):
             F.add("env", mm.group(1).lower(), mm.group(2), rel, ln, text=s, kind="doc_version")
         for mm in HW_RX.finditer(s):

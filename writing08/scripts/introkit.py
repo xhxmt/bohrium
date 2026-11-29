@@ -33,7 +33,15 @@ drafts = []
 OUT = "/app/output"
 CJK = re.compile(r"[\u3400-\u9fff]")
 CITE_MD = re.compile(r"\[(@[^\]]+)\]|\\cite[pt]?\*?(?:\[[^\]]*\])?\{([^}]+)\}")
-ANCHOR = re.compile(r"\{\{\s*([A-Za-z0-9_.:\-]+#[a-z]?\w+|JUDGE|判断)\s*\}\}")
+ANCHOR = re.compile(r"\{\{\s*([\w.:\-]+#[a-z]?\w+|JUDGE|判断)\s*\}\}")
+MULTI = re.compile(r"\{\{\s*([^{}]+?[;,，；][^{}]+?)\s*\}\}")
+
+
+def normalize_anchors(t):
+    """{{a#1; b#2}} -> {{a#1}} {{b#2}}; anchors written after the full stop move before it."""
+    t = MULTI.sub(lambda m: " ".join("{{%s}}" % x.strip() for x in re.split(r"[;,，；]", m.group(1)) if x.strip()), t)
+    t = re.sub(r"([.。!?！？])((?:\s*\{\{[^{}]+\}\})+)", lambda m: m.group(2) + m.group(1), t)
+    return t
 NUM = re.compile(r"(?<![\w.])[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s?%)?")
 LIMIT = re.compile(r"\b(however|but|limit\w*|only|cannot|can not|fail\w*|does not|do not|not (?:yet )?(?:address|consider|scale|handle|support|generalize)|"
                    r"restricted|assum\w+|requir\w+|expensive|costly|quadratic\w*|(?:must|has to|have to|need to|needs to) be (?:chosen|set|tuned|specified|selected)|per[- ]task|for each task|hand-?(?:crafted|designed|tuned)|manual\w*|"
@@ -116,7 +124,7 @@ def json_items(path):
             continue
         extra = OrderedDict()
         for k, v in it.items():
-            if isinstance(v, str) and len(v) > 25 and k.lower() not in ("title", "abstract", "url", "doi", "journal", "venue", "container-title", "id", "key"):
+            if isinstance(v, str) and len(v) > (6 if CJK.search(v) else 25) and k.lower() not in ("title", "abstract", "url", "doi", "journal", "venue", "container-title", "id", "key"):
                 extra[k] = v
             elif isinstance(v, list) and v and all(isinstance(x, str) for x in v) and k.lower() not in ("author", "authors", "keywords"):
                 extra[k] = " ".join(x if x.rstrip().endswith((".", "。")) else x + "." for x in v)
@@ -155,7 +163,7 @@ def classify_inputs(inp, case_path):
 def cmd_load(a):
     case_path = a.case if os.path.isfile(a.case) else None
     case = C.load_case(case_path)[0] if case_path else {}
-    task = C.task_text(case, a.task_md if os.path.isfile(a.task_md) else None, limit=12000) if case_path else ""
+    task = C.case_task(case) if case_path else ""
     lib_files, pdfs, own_files, note_files = classify_inputs(a.input, case_path)
     problems, recs, extras = [], [], {}
     for p in lib_files:
@@ -201,9 +209,10 @@ def cmd_load(a):
             c["record"] = {k: v for k, v in r.items() if k not in ("raw",)}
         for i, s in enumerate(sents(r.get("abstract")), 1):
             c["ev"]["%s#a%d" % (cid, i)] = {"text": s, "src": "abstract", "kind": kind_of(s)}
-        for fld, txt in (extras.get(id(r)) or {}).items():
+        for fi, (fld, txt) in enumerate((extras.get(id(r)) or {}).items()):
+            pre = field_prefix(fld, fi)
             for i, s in enumerate(sents(txt), 1):
-                c["ev"]["%s#%s%d" % (cid, re.sub(r"[^a-z]", "", fld.lower())[:3] or "x", i)] = {"text": s, "src": fld, "kind": kind_of(s, fld)}
+                c["ev"]["%s#%s%d" % (cid, pre, i)] = {"text": s, "src": fld, "kind": kind_of(s, fld)}
     # full texts and notes -> attach to cards by DOI / title / key mention
     def attach(path, kind_prefix):
         t = doc_text(path)
@@ -237,6 +246,16 @@ def cmd_load(a):
         cards[best].setdefault("files", []).append(os.path.relpath(path, a.input))
         return best
     unmatched = []
+    if not cards and pdfs:  # no library file: every related-work PDF becomes its own card
+        for p in pdfs:
+            t = doc_text(p)
+            head = [l.strip() for l in t.splitlines() if len(l.strip()) > 8][:12]
+            title = next((l for l in head if not re.search(r"arxiv|doi|journal|proceedings|vol\.|©|copyright|http", l, re.I)), os.path.basename(p))
+            ym = re.search(r"(19|20)\d\d", t[:3000])
+            key = re.sub(r"[^\w]", "", os.path.splitext(os.path.basename(p))[0])[:40] or "pdf%d" % len(cards)
+            cards[key] = {"key": key, "aliases": [], "record": {"id": key, "key": key, "title": title[:250], "authors": [], "year": ym.group(0) if ym else "",
+                                                               "type": "article", "note": "metadata guessed from the PDF first page - check"}, "ev": OrderedDict()}
+            problems.append("NOTE no bibliography file: card %s built from %s (title/year guessed from the first page)" % (key, os.path.relpath(p, a.input)))
     for p in pdfs:
         if not attach(p, "f"):
             unmatched.append(p)
@@ -277,7 +296,9 @@ def cmd_load(a):
           "style": S.guess_style(task) or ("gbt7714-numeric" if CJK.search(task or "") else "ieee"),
           "lang": "zh" if len(CJK.findall(task or "")) > 20 else "en"}
     jdump(st, os.path.join(wd(), "state.json"))
-    print("CASE: %s | task: %s" % (C.case_id(case, case_path) if case_path else "?", (task or "")[:300].replace("\n", " ")))
+    print("CASE: %s" % (C.case_id(case, case_path) if case_path else "?"))
+    print("TASK (from case.json, in full; /input/task.md is the general topic statement):\n" + ((task or "")[:4000]))
+    print("OUTPUT CONTRACT:\n" + "\n".join(C.contract_summary(C.find_contract(case)[0] if case else None)))
     for p in problems:
         print(p)
     print("LIBRARY %s -> %d works (%d merged duplicates) | full texts: %d | notes: %d | own materials: %s" % (
@@ -297,6 +318,19 @@ def cmd_load(a):
         res.setdefault(f, None)
     jdump(res, os.path.join(OUT, "result.json"))
     return 0
+
+
+ZH_FIELD = (("局限", "lim"), ("不足", "lim"), ("缺点", "lim"), ("结论", "fin"), ("发现", "fin"), ("贡献", "con"), ("方法", "met"),
+            ("结果", "res"), ("摘要", "abs"), ("背景", "bac"), ("数据", "dat"), ("评价", "eva"))
+
+
+def field_prefix(fld, idx):
+    f = str(fld)
+    for zh, p in ZH_FIELD:
+        if zh in f:
+            return p
+    a = re.sub(r"[^a-z]", "", f.lower())[:3]
+    return a if a else "x%d" % (idx + 1)
 
 
 def flat_json(o, pre=""):
@@ -332,16 +366,16 @@ def cmd_read(a):
     lines = []
     if a.own:
         for k, v in st["own"].items():
-            lines.append("{%s} [%s] %s  <- %s" % (k, v["kind"], v["text"][:300], v["src"]))
+            lines.append("{%s} [%s] %s  <- %s" % (k, v["kind"], v["text"][:700], v["src"]))
     elif a.find:
         ws = [w.lower() for w in a.find.split()]
         for cid, c in st["cards"].items():
             for k, v in c["ev"].items():
                 if all(w in v["text"].lower() for w in ws):
-                    lines.append("{%s} %s" % (k, v["text"][:300]))
+                    lines.append("{%s} %s" % (k, v["text"][:700]))
         for k, v in st["own"].items():
             if all(w in v["text"].lower() for w in ws):
-                lines.append("{%s} %s" % (k, v["text"][:300]))
+                lines.append("{%s} %s" % (k, v["text"][:700]))
     else:
         want = set(a.cards.split(",")) if isinstance(a.cards, str) and a.cards not in ("", "all") else None
         for cid, c in st["cards"].items():
@@ -352,7 +386,7 @@ def cmd_read(a):
                                                      r.get("container") or "", r.get("year") or "", (" | doi:" + r["doi"]) if r.get("doi") else ""))
             lines.append("   title: %s" % r.get("title"))
             for k, v in c["ev"].items():
-                lines.append("   {%s} [%s] %s" % (k, v["kind"], v["text"][:320]))
+                lines.append("   {%s} [%s] %s" % (k, v["kind"], v["text"][:700]))
     per = a.part_lines
     part = max(1, a.part)
     chunk = lines[(part - 1) * per: part * per]
@@ -381,7 +415,7 @@ def cmd_build(a):
     checks, reviews = [], []
     if not parts:
         checks.append("CHECK no %s/intro.md" % wd())
-    src = "\n\n".join(open(p, encoding="utf-8").read().strip() for p in parts)
+    src = normalize_anchors("\n\n".join(open(p, encoding="utf-8").read().strip() for p in parts))
     cards = st["cards"]
     alias = {}
     for cid, c in cards.items():
@@ -404,12 +438,15 @@ def cmd_build(a):
     blocks = re.split(r"\n\s*\n", src)
     emap, order, cited_all = [], [], []
     part_seen = Counter()
+    levels = [len(m.group(1)) for m in re.finditer(r"^(#{1,4})\s", src, re.M)]
+    top = min(levels) if levels else 1
     for bi, blk in enumerate(blocks):
-        hm = re.match(r"^#{1,4}\s+(.*)", blk.strip())
+        hm = re.match(r"^(#{1,4})\s+(.*)", blk.strip())
         if hm:
-            title = hm.group(1)
+            title = hm.group(2)
+            sub = len(hm.group(1)) > top  # a sub-heading ('### Limitations of hashing') must not move the text into another part
             for p, rx in PARTS.items():
-                if re.search(rx, title, re.I):
+                if re.search(rx, title, re.I) and not (sub and p in ("gap", "background")):
                     section = p
                     break
             part_seen[section] += 1
@@ -449,8 +486,13 @@ def cmd_build(a):
                 if ev[x]["work"] not in works:
                     row["issues"].append("evidence %s belongs to %s, not cited here" % (x, ev[x]["work"]))
                     reviews.append("REVIEW evidence {{%s}} is from %s, which this sentence does not cite: \"%s\"" % (x, ev[x]["work"], plain[:80]))
-            nums = [t for t in NUM.findall(plain) if not re.fullmatch(r"(19|20)\d\d", t) and float(re.sub(r"[,%\s]", "", t) or 0) > 3]
-            if nums:
+            nums = [t for t in NUM.findall(plain) if not re.fullmatch(r"(19|20)\d\d", t) and not re.fullmatch(r"[0-3]", re.sub(r"[,%\s]", "", t))]
+            if nums and works and OWN.search(plain):  # comparison of this paper with cited work: either source may hold the number
+                pool = " ".join(v["text"] for k, v in ev.items() if v["work"] in works or (v["work"] == "OWN" and v["kind"] != "draft"))
+                for t in [t for t in nums if not num_in(t, pool)]:
+                    checks.append("CHECK number %s is neither in the cited evidence nor in the paper's own materials: \"%s\"" % (t, plain[:100]))
+                    row["issues"].append("number %s without source" % t)
+            elif nums:
                 if works and not OWN.search(plain):
                     pool = " ".join(v["text"] for k, v in ev.items() if v["work"] in works) + " " + " ".join(json.dumps(cards[w]["record"], ensure_ascii=False) for w in works)
                     miss = [t for t in nums if not num_in(t, pool)]
@@ -542,13 +584,7 @@ def cmd_build(a):
     p = os.path.join(OUT, name + ".md")
     open(p, "w", encoding="utf-8").write(md_full)
     out_files["md"] = p
-    bl = []
-    for blk in re.split(r"\n\s*\n", md_full):
-        hm = re.match(r"^(#{1,6})\s+(.*)", blk.strip())
-        if hm:
-            bl.append(("heading", hm.group(2), len(hm.group(1))))
-        else:
-            bl += [("para", x.strip(), 0) for x in (blk.split("\n") if re.match(r"^\s*(\[\d|[A-Z\u4e00-\u9fff][^.\n]{0,60}\(\d{4})", blk) else [" ".join(blk.split("\n"))]) if x.strip()]
+    bl = M.md_to_blocks(md_full)
     M.write_min_docx(os.path.join(OUT, name + ".docx"), bl)
     out_files["docx"] = os.path.join(OUT, name + ".docx")
     if plan.get("latex") or re.search(r"latex|\.tex|overleaf", st.get("task") or "", re.I):
@@ -572,7 +608,7 @@ def cmd_build(a):
         for k in order:
             grp = ", ".join(g.get("name", "") for g in plan.get("groups") or [] if k in [alias.get(x, x) for x in g.get("works", [])])
             evu = sorted({e["id"] for r in emap for e in r["evidence"] if e["work"] == k})
-            w.writerow([k, S.format_ref(recs[k], style)[0][:120], grp] + [(rows.get(k) or {}).get(d, "") for d in dims] + ["; ".join(evu)])
+            w.writerow([k, S.format_ref(recs[k], style)[0], grp] + [(rows.get(k) or {}).get(d, "") for d in dims] + ["; ".join(evu)])
     draft_cmp = []
     for d in st.get("drafts") or []:
         dk = []
@@ -602,6 +638,23 @@ def cmd_build(a):
                     fh.write("%d. **%s**\n   - draft: %s\n   - revised: %s\n" % (i, e["type"], e["draft"] or "(none)", e["revised"] or "(removed)"))
         out_files["changes_vs_draft"] = os.path.join(OUT, "changes_vs_draft.md")
     plan["_draft_cmp"] = draft_cmp
+    with open(os.path.join(OUT, "verification.md"), "w", encoding="utf-8") as fh:
+        zh = st.get("lang") == "zh"
+        fh.write("# %s\n\n" % ("核对表：每句的引用与证据" if zh else "Verification: every sentence, its citations and the evidence behind it"))
+        fh.write("| %s | %s | %s | %s | %s |\n|-|-|-|-|-|\n" % (("部分", "句子", "引用", "证据原句（来源）", "问题") if zh else ("part", "sentence", "cites", "evidence (source)", "issues")))
+        cell = lambda x: str(x).replace("|", "\\|").replace("\n", " ")  # noqa: E731
+        for r in emap:
+            evs = "<br>".join("%s: \"%s\" (%s)" % (e["id"], cell(e["quote"])[:200], e["source"]) for e in r["evidence"]) or ("author judgment" if r["author_judgment"] else "")
+            fh.write("| %s | %s | %s | %s | %s |\n" % (r["section"], cell(r["sentence"])[:300], ", ".join(r["cites"]), evs, "; ".join(r["issues"])))
+        gaps = [r for r in emap if r["section"] == "gap"]
+        cons = [r for r in emap if r["section"] == "contributions"]
+        if gaps or cons:
+            fh.write("\n## %s\n\n" % ("空白 ← 已引工作的局限；贡献 ← 本文证据" if zh else "Gap <- limitations of cited work; contributions <- own evidence"))
+            for r in gaps:
+                fh.write("- GAP: %s\n  - from: %s\n" % (r["sentence"], "; ".join("%s \"%s\"" % (e["id"], e["quote"][:160]) for e in r["evidence"] if e["work"] != "OWN") or "(no limitation evidence)"))
+            for r in cons:
+                fh.write("- CONTRIBUTION: %s\n  - evidence: %s\n" % (r["sentence"], "; ".join("%s \"%s\" (%s)" % (e["id"], e["quote"][:160], e["source"]) for e in r["evidence"] if e["work"] == "OWN") or "(none)"))
+    out_files["verification"] = os.path.join(OUT, "verification.md")
     contrib = [r for r in emap if r["section"] == "contributions"]
     jdump([OrderedDict([("contribution", r["sentence"]), ("evidence", [e for e in r["evidence"] if e["work"] == "OWN"]), ("issues", r["issues"])]) for r in contrib],
           os.path.join(OUT, "contribution_map.json"))
@@ -631,10 +684,10 @@ def num_in(tok, pool):
 FIELD_MAP = [
     (r"intro|related|section|text|draft|manuscript|引言|相关工作|章节|正文|成稿|稿件|output|产物", "text"),
     (r"refer|bibliograph|参考文献|cite|citation|引用", "references"),
-    (r"evidence|source|trace|map|provenance|证据|来源|对照|溯源", "evidence"),
     (r"group|matrix|compar|分组|比较|对比|organ", "matrix"),
     (r"gap|空白|不足|limitation", "gap"),
     (r"contribution|贡献", "contributions"),
+    (r"evidence|source|trace|map|provenance|证据|来源|对照|溯源", "evidence"),
     (r"correct|change|diff|revis|修改|更正|改动", "corrections"),
     (r"check|verif|quality|核对|检查|质量|issue", "quality"),
     (r"uncertain|不确定|manual|confirm|人工|确认|risk", "uncertainties"),
@@ -643,11 +696,7 @@ FIELD_MAP = [
 
 
 def field_key(f):
-    t = "_".join(C.field_tokens(str(f))) + " " + str(f)
-    for rx, k in FIELD_MAP:
-        if re.search(rx, t, re.I):
-            return k
-    return None
+    return C.best_key(f, FIELD_MAP, broad=(FIELD_MAP[0][1],))
 
 
 def write_result(st, case, case_path, plan, md_full, reflist, emap, q, out_files, checks, reviews, style):
@@ -693,7 +742,14 @@ def write_result(st, case, case_path, plan, md_full, reflist, emap, q, out_files
         res[f] = v
     for f, v in user.items():
         res.setdefault(f, v)
-    extra = OrderedDict([("outputs", {k: rel(v) for k, v in out_files.items()}), ("summary", vals["summary"]), ("uncertainties", uncert),
+    for _pdf in glob.glob(os.path.join(OUT, "*.pdf")):
+        if not glob.glob(os.path.splitext(_pdf)[0] + "_preview*.png"):
+            C.png_preview(_pdf, OUT)
+    _unc = [v for k, v in res.items() if re.search(r"uncertain|不确定", str(k))]
+    _unc = _unc[0] if _unc and isinstance(_unc[0], list) else (locals().get("uncert") or [])
+    _limits = C.split_uncertainties(_unc)
+
+    extra = OrderedDict([("all_outputs", C.list_outputs(OUT)), ("limits", _limits), ("outputs", {k: rel(v) for k, v in out_files.items()}), ("summary", vals["summary"]), ("uncertainties", uncert),
                          ("sources", OrderedDict([("library", st["library_files"]), ("own_materials", st["own_files"])]))])
     if C.strict_schema(contract) if contract else False:
         jdump(extra, os.path.join(OUT, "result_details.json"))
@@ -703,15 +759,24 @@ def write_result(st, case, case_path, plan, md_full, reflist, emap, q, out_files
     jdump(res, os.path.join(OUT, "result.json"))
     for fn in C.contract_files(contract) if contract else []:
         ext = os.path.splitext(fn)[1].lower()
+        b = os.path.basename(fn).lower()
         src = out_files.get({".md": "md", ".docx": "docx", ".tex": "tex"}.get(ext, ""), None)
+        named = [(r"evidence|source|trace|map|证据|来源|对照", "evidence_map.jsonl"), (r"matrix|compar|group|矩阵|比较|分组", "related_work_matrix.csv"),
+                 (r"contribution|贡献", "contribution_map.json"), (r"change|draft|diff|correct|修改|更正", "changes_vs_draft.md"),
+                 (r"verif|check|quality|核对|检查", "verification.md"), (r"refer|bib|cite|文献", "references_%s.txt" % style)]
+        for rx, cand in named:
+            if re.search(rx, b) and os.path.exists(os.path.join(OUT, cand)):
+                src = os.path.join(OUT, cand)
+                break
         if ext == ".bib":
             src = os.path.join(OUT, "references.bib") if os.path.exists(os.path.join(OUT, "references.bib")) else None
-        if ext == ".csv":
-            src = os.path.join(OUT, "related_work_matrix.csv")
-        if ext in (".json", ".jsonl"):
-            src = os.path.join(OUT, "evidence_map.jsonl")
-        if ext == ".txt":
-            src = os.path.join(OUT, "references_%s.txt" % style)
+        if ext == ".json" and src and src.endswith(".jsonl"):  # JSON requested: write a real JSON array
+            dst = fn if os.path.isabs(fn) else os.path.join(OUT, fn)
+            jdump([json.loads(x) for x in open(src, encoding="utf-8") if x.strip()], dst)
+            print("contract file: %s" % fn)
+            continue
+        if ext in (".csv", ".txt") and not src:
+            src = os.path.join(OUT, "related_work_matrix.csv" if ext == ".csv" else "references_%s.txt" % style)
         dst = fn if os.path.isabs(fn) else os.path.join(OUT, fn)
         if src and os.path.exists(src) and os.path.abspath(src) != os.path.abspath(dst):
             os.makedirs(os.path.dirname(dst), exist_ok=True)

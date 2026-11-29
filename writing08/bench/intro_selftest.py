@@ -96,6 +96,21 @@ def main():
     d = json.load(open(os.path.join(base2, "out", "changes_vs_draft.json")))
     t("draft diff: removed citation not in library", "zed2022" in d[0]["draft_citations_not_in_library"] and "zed2022" in d[0]["citations_removed"], d)
     t("related-work-only task: no background/contribution part required", "part 'background' missing" not in b, b[-500:])
+    # anchors: combined ids and anchors after the full stop
+    b = write(base, good.replace("{{a2020#a1}} {{a2020#a2}}", "{{a2020#a1; a2020#a2}}").replace("[@b2021] {{b2021#a1}};", "[@b2021]. {{b2021#a1}}"),
+              {"groups": [{"name": "efficient attention", "dimension": "approach", "works": ["a2020", "b2021"]}], "not_cited": {"c2019": "title only"}})
+    md = open(os.path.join(base, "out", "introduction.md")).read()
+    t("combined / trailing anchors accepted, none leaked", "{{" not in md and "no evidence anchor" not in b, b[-600:])
+    t("verification.md written", os.path.exists(os.path.join(base, "out", "verification.md")))
+    # Chinese JSON fields, English case task with Chinese task.md
+    lib = json.dumps([{"key": "w1", "title": "钝化研究", "authors": ["王, 磊"], "year": 2022, "主要结论": "效率达到 21.1%。", "局限性": "湿度超过 40% 时效率下降。"}], ensure_ascii=False)
+    base3, out3 = mk(root, "zh", {"related_works.json": lib, "要点.md": "本文效率 23.9%。"}, "Write an English introduction.")
+    st3 = json.load(open(os.path.join(base3, "work", "intro", "state.json")))
+    ids = list(st3["cards"]["w1"]["ev"])
+    t("Chinese JSON fields get distinct evidence ids", "w1#fin1" in ids and "w1#lim1" in ids, ids)
+    t("language from case.json, not task.md", st3["lang"] == "en")
+    # PDF-only related work is not taken as own material
+    have_pdf = shutil.which("pdftotext") is not None
     print("\n%d/%d passed (%s)" % (sum(RES), len(RES), root))
     return 0 if all(RES) else 1
 
