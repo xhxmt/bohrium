@@ -1,0 +1,29 @@
+{
+ "case_id": "sim-a-attention-en2zh",
+ "task": "将论文的摘要与第 1–3 节（含图表题注）译成中文，输出段落级双语对照，每段可指回原文段落；术语按术语表统一（self-attention=自注意力，multi-head attention=多头注意力，encoder=编码器，decoder=解码器），数字、单位、公式编号与文献引用标记保持原样；译不准之处明确标注。",
+ "materials": [
+  {
+   "kind": "pdf",
+   "path": "/input/paper.pdf"
+  }
+ ],
+ "output_contract": {
+  "fields": [
+   "case_id",
+   "status",
+   "bilingual_paragraphs",
+   "glossary",
+   "translation_notes",
+   "qa_checks",
+   "uncertainties"
+  ],
+  "files": [
+   "bilingual.md"
+  ]
+ },
+ "constraints": {
+  "output_dir": "/app/output",
+  "result_file": "/app/output/result.json"
+ },
+ "_note": "示例输入（本地模拟案例，示意），不是平台正式案例"
+}

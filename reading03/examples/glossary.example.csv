@@ -1,0 +1,39 @@
+term,translation,source,segments,rendered_as_locked,consistent,first_segment
+self-attention,自注意力,case,9,9,yes,p1-b9
+multi-head attention,多头注意力,case,8,8,yes,p1-b9
+encoder,编码器,case,11,11,yes,p1-b8
+decoder,解码器,case,11,11,yes,p1-b8
+attention mechanism,注意力机制,agent,7,7,yes,p1-b8
+scaled dot-product attention,缩放点积注意力,agent,6,6,yes,p1-b9
+dot-product attention,点积注意力,agent,7,7,yes,p1-b9
+dot products,点积,agent,3,3,yes,p4-b4
+additive attention,加性注意力,agent,2,2,yes,p4-b7
+attention function,注意力函数,agent,4,4,yes,p3-b6
+attention heads,注意力头,agent,0,0,yes,
+attention weights,注意力权重,agent,0,0,yes,
+sequence transduction,序列转换,agent,3,3,yes,p1-b8
+transduction models,转换模型,agent,4,4,yes,p1-b8
+feed-forward network,前馈网络,agent,4,4,yes,p3-b3
+position-wise feed-forward networks,逐位置前馈网络,agent,1,1,yes,p5-b11
+neural networks,神经网络,agent,3,3,yes,p1-b8
+recurrent neural networks,循环神经网络,agent,1,1,yes,p2-b1
+convolutional neural networks,卷积神经网络,agent,2,2,yes,p1-b8
+RNNs,RNN,agent,2,2,yes,p1-b9
+CNNs,CNN,agent,0,0,yes,
+positional encodings,位置编码,agent,1,1,yes,p6-b2
+embedding layers,嵌入层,agent,2,2,yes,p3-b3
+softmax function,softmax 函数,agent,3,3,yes,p4-b4
+residual connection,残差连接,agent,2,2,yes,p3-b3
+layer normalization,层归一化,agent,2,2,yes,p3-b3
+fully connected,全连接,agent,3,3,yes,p3-b1
+kernel size,卷积核大小,agent,2,2,yes,p5-b14
+model architecture,模型架构,agent,3,3,yes,p2-b4
+BLEU,BLEU,agent,1,1,yes,p1-b8
+GPUs,GPU,agent,2,2,yes,p1-b8
+maximum path length,最大路径长度,agent,2,2,yes,table-1.caption
+sequential operations,顺序操作,agent,1,1,yes,table-1.caption
+complexity per layer,每层复杂度,agent,1,1,yes,table-1.header
+queries,查询,agent,5,5,yes,p4-b4
+keys,键,agent,6,6,yes,p3-b6
+values,值,agent,9,9,yes,p3-b6
+attention,注意力,agent,32,32,yes,p1-b2
