@@ -1,0 +1,25 @@
+{
+ "case_id": "dev-a-attention-notes",
+ "task": "阅读这篇论文，生成结构化笔记：按论文章节整理每节要点，并给出论文卡片（研究问题、数据、方法、主要发现、结论、局限）和知识点清单。每条关键笔记标注原文页码与段落位置。原文未报告的内容写明未报告。",
+ "materials": [
+  {
+   "kind": "pdf",
+   "path": "/input/paper.pdf"
+  }
+ ],
+ "output_contract": {
+  "fields": [
+   "case_id",
+   "status",
+   "paper_card",
+   "section_notes",
+   "knowledge_points",
+   "evidence",
+   "uncertainties"
+  ],
+  "files": [
+   "notes.md"
+  ]
+ },
+ "_note": "示例输入（示意），不是平台正式案例"
+}

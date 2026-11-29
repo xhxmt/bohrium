@@ -1,0 +1,382 @@
+{
+ "_note": "示例：Agent 为 arXiv:1706.03762 写的 notes.json（示意，非正式案例结果）",
+ "status": "success",
+ "status_reason": "示例：全部必需章节与卡片字段已写，锚点已核验",
+ "summary": {
+  "text": "提出完全基于注意力、不含循环与卷积的 Transformer；WMT 2014 英德 28.4 BLEU、英法 41.8 BLEU，训练成本为此前模型的一小部分。",
+  "anchors": [
+   "p1-b8"
+  ]
+ },
+ "card": {
+  "research_question": {
+   "text": "能否去掉循环与卷积、只用注意力机制建模输入输出的全局依赖，从而提高并行度、缩短训练时间？",
+   "anchors": [
+    {
+     "block": "p2-b4",
+     "quote": "relying entirely on an attention mechanism"
+    },
+    {
+     "block": "p2-b2",
+     "quote": "precludes parallelization"
+    }
+   ]
+  },
+  "contributions": [
+   {
+    "text": "提出 Transformer：编码器-解码器均由堆叠的自注意力与逐位置前馈层构成",
+    "anchors": [
+     "p3-b1"
+    ]
+   }
+  ],
+  "data": [
+   {
+    "text": "WMT 2014 English-German：约 4.5 million 句对，byte-pair encoding 共享词表约 37000 tokens",
+    "anchors": [
+     "p7-b6"
+    ]
+   },
+   {
+    "text": "WMT 2014 English-French：36M 句，32000 word-piece 词表",
+    "anchors": [
+     "p7-b6"
+    ]
+   },
+   {
+    "text": "英语成分句法分析：WSJ 约 40K 训练句（另有半监督设置）",
+    "anchors": [
+     {
+      "block": "p9-b6",
+      "quote": "about 40K training sentences"
+     }
+    ]
+   }
+  ],
+  "methods": [
+   {
+    "text": "编码器与解码器各 N = 6 层；多头注意力 h = 8",
+    "anchors": [
+     "p3-b3",
+     "p5-b5"
+    ]
+   },
+   {
+    "text": "训练条件：1 台机器 8 NVIDIA P100 GPUs；base 模型 100,000 steps（12 hours）",
+    "anchors": [
+     "p7-b8"
+    ]
+   }
+  ],
+  "key_findings": [
+   {
+    "text": "big 模型 EN-DE 28.4 BLEU、EN-FR 41.8 BLEU，训练成本 2.3 · 1019 FLOPs",
+    "anchors": [
+     "table-2"
+    ]
+   },
+   {
+    "text": "EN-DE 上比此前最好结果（含集成模型）高出 2.0 BLEU 以上",
+    "anchors": [
+     {
+      "block": "p8-b5",
+      "quote": "by more than 2.0 BLEU"
+     }
+    ]
+   },
+   {
+    "text": "成分句法分析 WSJ 23 节上取得 91.3 F1（仅 WSJ 训练）",
+    "anchors": [
+     "table-4"
+    ]
+   }
+  ],
+  "conclusion": {
+   "text": "Transformer 是首个完全基于注意力的序列转导模型，翻译任务上训练明显快于循环或卷积架构并取得新的最好结果",
+   "anchors": [
+    "p10-b5",
+    "p10-b6"
+   ]
+  },
+  "limitations": [
+   {
+    "text": "对很长的序列，自注意力的计算代价随长度增长；作者提出限制为大小 r 的邻域，但留待未来研究",
+    "source": "author",
+    "anchors": [
+     "p7-b0"
+    ]
+   },
+   {
+    "text": "实验只覆盖翻译与英语成分句法分析，未评估图像、音频等其他模态",
+    "source": "inferred",
+    "anchors": [
+     {
+      "block": "p10-b7",
+      "quote": "involving input and output modalities other than text"
+     }
+    ]
+   }
+  ],
+  "future_work": [
+   {
+    "text": "扩展到文本以外的输入输出模态，研究局部受限注意力以处理大输入；让生成更少顺序依赖",
+    "anchors": [
+     "p10-b7"
+    ]
+   }
+  ]
+ },
+ "sections": [
+  {
+   "section": "sec-2",
+   "purpose": "动机：循环模型的顺序计算限制并行",
+   "points": [
+    {
+     "text": "循环模型沿序列位置顺序计算，样本内无法并行，长序列时受内存限制",
+     "anchors": [
+      {
+       "block": "p2-b2",
+       "quote": "precludes parallelization"
+      }
+     ]
+    },
+    {
+     "text": "本文提出完全依赖注意力的 Transformer，8 块 P100 GPU 训练 12 小时即可达到新的翻译最好结果",
+     "anchors": [
+      "p2-b4"
+     ]
+    }
+   ],
+   "link_to_next": "下一节对比卷积与自注意力的已有工作"
+  },
+  {
+   "section": "sec-3",
+   "purpose": "相关工作：减少顺序计算的卷积模型与自注意力",
+   "points": [
+    {
+     "text": "Extended Neural GPU、ByteNet、ConvS2S 用卷积并行计算，但远距离位置关联的操作数随距离增长",
+     "anchors": [
+      "p2-b6"
+     ]
+    },
+    {
+     "text": "Transformer 是首个完全依赖自注意力、不用 RNN 或卷积的转导模型",
+     "anchors": [
+      {
+       "block": "p2-b9",
+       "quote": "first transduction model relying entirely on self-attention"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "section": "sec-4",
+   "purpose": "模型结构",
+   "points": [
+    {
+     "text": "编码器与解码器均为 N = 6 层；每层含多头自注意力与逐位置前馈网络，加残差连接与层归一化",
+     "anchors": [
+      "p3-b3"
+     ]
+    },
+    {
+     "text": "缩放点积注意力按 1/√dk 缩放点积，避免 softmax 梯度过小",
+     "anchors": [
+      "p4-b8"
+     ]
+    },
+    {
+     "text": "使用 h = 8 个注意力头，每头 dk = dv = dmodel/h = 64",
+     "anchors": [
+      "p5-b5"
+     ]
+    },
+    {
+     "text": "用正弦位置编码注入位置信息",
+     "anchors": [
+      {
+       "block": "p6-b3",
+       "quote": "sine and cosine functions of different frequencies"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "section": "sec-13",
+   "purpose": "从计算复杂度、并行度和路径长度比较自注意力与循环/卷积层",
+   "points": [
+    {
+     "text": "自注意力层的顺序操作数为常数，循环层需要 O(n) 次顺序操作",
+     "anchors": [
+      {
+       "block": "p6-b9",
+       "quote": "constant number of sequentially executed operations"
+      },
+      "table-1"
+     ]
+    }
+   ]
+  },
+  {
+   "section": "sec-14",
+   "purpose": "训练设置",
+   "points": [
+    {
+     "text": "8 NVIDIA P100 GPUs；base 每步约 0.4 秒，共 100,000 steps（12 hours）；big 模型训练 300,000 steps（3.5 days）",
+     "anchors": [
+      "p7-b8"
+     ]
+    },
+    {
+     "text": "Adam 优化器，warmup_steps = 4000",
+     "anchors": [
+      "p7-b10",
+      "p7-b12"
+     ]
+    }
+   ]
+  },
+  {
+   "section": "sec-19",
+   "purpose": "结果：翻译、模型变体与句法分析",
+   "points": [
+    {
+     "text": "big 模型 EN-DE 28.4 BLEU，比此前最好结果高 2.0 BLEU 以上",
+     "anchors": [
+      "p8-b5",
+      "table-2"
+     ]
+    },
+    {
+     "text": "EN-FR 41.0 BLEU（正文），训练成本不到此前最好模型的 1/4",
+     "anchors": [
+      "p8-b6"
+     ]
+    },
+    {
+     "text": "单头注意力比最佳设置低 0.9 BLEU",
+     "anchors": [
+      {
+       "block": "p9-b2",
+       "quote": "single-head attention is 0.9 BLEU worse"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "section": "sec-23",
+   "purpose": "总结与展望",
+   "points": [
+    {
+     "text": "首个完全基于注意力的序列转导模型，翻译训练显著快于循环或卷积架构",
+     "anchors": [
+      "p10-b5"
+     ]
+    },
+    {
+     "text": "计划扩展到图像、音频、视频等模态",
+     "anchors": [
+      "p10-b7"
+     ]
+    }
+   ]
+  }
+ ],
+ "knowledge": [
+  {
+   "term": "Transformer",
+   "type": "method",
+   "definition": "完全基于注意力、不含循环与卷积的编码器-解码器序列转导模型",
+   "anchors": [
+    "p1-b8"
+   ]
+  },
+  {
+   "term": "Scaled Dot-Product Attention",
+   "aliases": [
+    "缩放点积注意力"
+   ],
+   "type": "method",
+   "definition": "查询与键做点积、除以 √dk 后 softmax，加权求和值",
+   "anchors": [
+    "p4-b4"
+   ]
+  },
+  {
+   "term": "Multi-Head Attention",
+   "aliases": [
+    "多头注意力"
+   ],
+   "type": "method",
+   "definition": "把查询、键、值线性投影 h 次并行做注意力后拼接",
+   "anchors": [
+    "p4-b10"
+   ]
+  },
+  {
+   "term": "self-attention",
+   "aliases": [
+    "intra-attention",
+    "自注意力"
+   ],
+   "type": "concept",
+   "definition": "关联同一序列不同位置以计算序列表示的注意力",
+   "anchors": [
+    "p2-b7"
+   ]
+  },
+  {
+   "term": "positional encoding",
+   "aliases": [
+    "位置编码"
+   ],
+   "type": "method",
+   "definition": "加到嵌入上的不同频率正余弦函数，提供位置信息",
+   "anchors": [
+    "p6-b2"
+   ]
+  },
+  {
+   "term": "BLEU",
+   "type": "metric",
+   "definition": "翻译质量指标（论文未定义，沿用通用含义）",
+   "anchors": [
+    "table-2"
+   ]
+  },
+  {
+   "term": "WMT 2014 English-German",
+   "type": "dataset",
+   "definition": "约 4.5 million 句对的英德翻译数据",
+   "anchors": [
+    "p7-b6"
+   ]
+  },
+  {
+   "term": "label smoothing",
+   "aliases": [
+    "标签平滑"
+   ],
+   "type": "method",
+   "definition": "训练时 ϵls = 0.1 的标签平滑，损害困惑度但提高 BLEU",
+   "anchors": [
+    {
+     "block": "p8-b2",
+     "quote": "label smoothing of value"
+    }
+   ]
+  }
+ ],
+ "not_reported": [
+  "随机种子与重复运行的方差"
+ ],
+ "uncertainties": [
+  "EN-FR big 模型：摘要与表 2 为 41.8，6.1 节正文为 41.0，两处不一致（见 conflicts）"
+ ],
+ "conflicts": [
+  "EN-FR BLEU：p1-b8 与 table-2 为 41.8；p8-b6 为 41.0"
+ ]
+}
