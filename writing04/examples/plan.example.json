@@ -1,0 +1,18 @@
+{"style": "gbt7714-numeric",
+ "keep_separate": [["krizhevsky2012", "krizhevsky2017imagenet"]],
+ "cite": [
+  {"at": "P3#s2", "refs": ["krizhevsky2012"], "basis": "conference version reports the ImageNet top-5 error improvement over prior state of the art"},
+  {"at": "P4#s1", "refs": ["hochreiter1997long"], "basis": "abstract: LSTM with multiplicative gate units addresses decaying error backflow"},
+  {"at": "P4#s2", "refs": ["devlin2019bert"], "basis": "abstract: new state-of-the-art results on eleven NLP tasks"},
+  {"at": "P5#s1", "refs": ["jiao2016"], "basis": "CNKI record: 神经网络七十年:回顾与展望 (survey)"}
+ ],
+ "uncite": [{"at": "P3#s4", "refs": ["devlin2019bert"]}, {"at": "P4#s3", "refs": ["devlin2019bert", "hochreiter1997long"]}, {"at": "P5#s1", "marker": "[9]"}, {"at": "P5#s2", "refs": ["M7"]}],
+ "verify": [
+  {"at": "P3#s1", "ref": "lecun2015deep", "verdict": "supports", "basis": "review of deep learning advances"},
+  {"at": "P3#s3", "ref": "he2016deep", "verdict": "supports", "basis": "abstract: residual nets up to 152 layers"},
+  {"at": "P3#s4", "ref": "vaswani2017attention", "verdict": "partially_supports", "basis": "abstract: dispenses with recurrence; 'dominant architecture' is not stated in the source"},
+  {"at": "P4#s3", "ref": "kingma2014", "verdict": "supports", "basis": "abstract introduces Adam"}
+ ],
+ "evidence_insufficient": [{"at": "P5#s2", "reason": "M7 (Smith & Doe 2021) is not in the library and could not be verified; citation removed, claim needs a source"}],
+ "uncertainties": ["krizhevsky2012 (NIPS) and krizhevsky2017imagenet (CACM reprint) kept as separate records; the conference version is cited"]
+}

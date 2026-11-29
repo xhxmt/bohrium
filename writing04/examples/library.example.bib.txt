@@ -1,0 +1,82 @@
+@inproceedings{he2016deep,
+  title={Deep Residual Learning for Image Recognition},
+  author={He, Kaiming and Zhang, Xiangyu and Ren, Shaoqing and Sun, Jian},
+  booktitle={Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR)},
+  pages={770--778}, year={2016}, doi={10.1109/CVPR.2016.90},
+  abstract={Residual learning reformulates layers as learning residual functions with reference to the layer inputs, which makes very deep networks easier to optimize; residual nets with up to 152 layers are evaluated on ImageNet and won ILSVRC 2015 classification.}
+}
+@article{he2015deep,
+  title={Deep Residual Learning for Image Recognition},
+  author={He, Kaiming and Zhang, Xiangyu and Ren, Shaoqing and Sun, Jian},
+  journal={arXiv preprint arXiv:1512.03385}, year={2015}, eprint={1512.03385}, archivePrefix={arXiv}
+}
+@inproceedings{he2016identity,
+  title={Identity Mappings in Deep Residual Networks},
+  author={He, Kaiming and Zhang, Xiangyu and Ren, Shaoqing and Sun, Jian},
+  booktitle={European Conference on Computer Vision (ECCV)}, pages={630--645}, year={2016}, doi={10.1007/978-3-319-46493-0_38},
+  abstract={Analyses the propagation formulation behind residual building blocks and shows that identity skip connections and after-addition activation make training easier; a 1001-layer ResNet is trained on CIFAR.}
+}
+@inproceedings{vaswani2017attention,
+  title={Attention is All you Need},
+  author={Vaswani, Ashish and Shazeer, Noam and Parmar, Niki and Uszkoreit, Jakob and Jones, Llion and Gomez, Aidan N. and Kaiser, {\L}ukasz and Polosukhin, Illia},
+  booktitle={Advances in Neural Information Processing Systems}, volume={30}, pages={5998--6008}, year={2017},
+  abstract={Proposes the Transformer, a sequence transduction architecture based solely on attention mechanisms without recurrence or convolution; it reaches 28.4 BLEU on WMT 2014 English-German translation and trains faster.}
+}
+@inproceedings{devlin2019bert,
+  title={{BERT}: Pre-training of Deep Bidirectional Transformers for Language Understanding},
+  author={Devlin, Jacob and Chang, Ming-Wei and Lee, Kenton and Toutanova, Kristina},
+  booktitle={Proceedings of the 2019 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies},
+  pages={4171--4186}, year={2019}, doi={10.18653/v1/N19-1423},
+  abstract={Introduces BERT, which pre-trains deep bidirectional representations from unlabeled text by jointly conditioning on left and right context; fine-tuned BERT obtains new state-of-the-art results on eleven natural language processing tasks.}
+}
+@misc{devlin2018bert,
+  title={BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding},
+  author={Devlin, Jacob and Chang, Ming-Wei and Lee, Kenton and Toutanova, Kristina},
+  year={2018}, eprint={1810.04805}, archivePrefix={arXiv}, howpublished={arXiv preprint}
+}
+@article{lecun2015deep,
+  title={Deep learning}, author={LeCun, Yann and Bengio, Yoshua and Hinton, Geoffrey},
+  journal={Nature}, volume={521}, number={7553}, pages={436--444}, year={2015}, doi={10.1038/nature14539},
+  abstract={Review of deep learning: multi-layer models learn representations with multiple levels of abstraction and have dramatically improved speech recognition, visual object recognition and object detection.}
+}
+@article{hochreiter1997long,
+  title={Long Short-Term Memory}, author={Hochreiter, Sepp and Schmidhuber, J{\"u}rgen},
+  journal={Neural Computation}, volume={9}, number={8}, pages={1735--1780}, year={1997}, doi={10.1162/neco.1997.9.8.1735},
+  abstract={Learning long time lags with recurrent backpropagation fails because the error signal decays; LSTM enforces constant error flow through special units whose multiplicative gates learn to open and close access to it.}
+}
+@article{krizhevsky2017imagenet,
+  title={ImageNet Classification with Deep Convolutional Neural Networks},
+  author={Krizhevsky, Alex and Sutskever, Ilya and Hinton, Geoffrey E.},
+  journal={Communications of the ACM}, volume={60}, number={6}, pages={84--90}, year={2017}, doi={10.1145/3065386},
+  abstract={Journal version of the 2012 ImageNet paper: a large deep convolutional network trained on ImageNet achieved top-5 test error of 15.3% in ILSVRC-2012, far better than the second-best entry.}
+}
+@article{srivastava2014dropout,
+  title={Dropout: A Simple Way to Prevent Neural Networks from Overfitting},
+  author={Srivastava, Nitish and Hinton, Geoffrey and Krizhevsky, Alex and Sutskever, Ilya and Salakhutdinov, Ruslan},
+  journal={Journal of Machine Learning Research}, volume={15}, number={56}, pages={1929--1958}, year={2014},
+  abstract={Dropout randomly drops units and their connections during training, which prevents co-adaptation and reduces overfitting; it improves results on vision, speech and document classification benchmarks.}
+}
+@inproceedings{ioffe2015batch,
+  title={Batch Normalization: Accelerating Deep Network Training by Reducing Internal Covariate Shift},
+  author={Ioffe, Sergey and Szegedy, Christian},
+  booktitle={Proceedings of the 32nd International Conference on Machine Learning}, pages={448--456}, year={2015}, series={PMLR}, volume={37},
+  abstract={Normalizes layer inputs over each mini-batch, which allows much higher learning rates and less careful initialization and reaches the same accuracy with 14 times fewer training steps.}
+}
+@inproceedings{goodfellow2014generative,
+  title={Generative Adversarial Nets},
+  author={Goodfellow, Ian and Pouget-Abadie, Jean and Mirza, Mehdi and Xu, Bing and Warde-Farley, David and Ozair, Sherjil and Courville, Aaron and Bengio, Yoshua},
+  booktitle={Advances in Neural Information Processing Systems}, volume={27}, pages={2672--2680}, year={2014},
+  abstract={Estimates generative models via an adversarial process in which a generator and a discriminator are trained simultaneously in a minimax game.}
+}
+@inproceedings{ronneberger2015unet,
+  title={U-Net: Convolutional Networks for Biomedical Image Segmentation},
+  author={Ronneberger, Olaf and Fischer, Philipp and Brox, Thomas},
+  booktitle={Medical Image Computing and Computer-Assisted Intervention (MICCAI)}, pages={234--241}, year={2015}, doi={10.1007/978-3-319-24574-4_28},
+  abstract={A contracting path and a symmetric expanding path with skip connections enable precise biomedical image segmentation from very few training images.}
+}
+@inproceedings{brown2020language,
+  title={Language Models are Few-Shot Learners},
+  author={Brown, Tom and Mann, Benjamin and Ryder, Nick and Subbiah, Melanie and Kaplan, Jared and Dhariwal, Prafulla and others},
+  booktitle={Advances in Neural Information Processing Systems}, volume={33}, pages={1877--1901}, year={2020},
+  abstract={Scaling a language model to 175 billion parameters (GPT-3) greatly improves task-agnostic few-shot performance, sometimes reaching competitiveness with fine-tuning approaches.}
+}

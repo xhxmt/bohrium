@@ -1,0 +1,30 @@
+CASE: dev-t1 | task: task: Revise the citations of manuscript.md using the library files: convert to GB/T 7714-2015 numeric (顺序编码制), renumber by first appearance, merge duplicate records, attach citations to the sentences that need them, and verify each claim against the cited record. other case.json fields (constraints
+MANUSCRIPT manuscript.md [md] blocks: {'heading': 3, 'para': 4, 'refhead': 1, 'ref': 7} | sections 4 | in-text citations: numeric, 6 markers
+LIBRARY cnki.txt [cnki] 3 records
+LIBRARY export.ris [ris] 4 records
+LIBRARY library.bib [bib] 14 records
+REFERENCE LIST in manuscript: 7 entries
+TARGET STYLE (from task): gbt7714-numeric
+
+RECORDS: 21 library + 7 list entries -> 18 works (7 merged groups, 1 pair(s) to review)
+  MERGED jiao2016 <- cnki2016 | D1 same DOI 10.11897/sp.j.1016.2016.01697
+  MERGED kingma2014 <- M4 | D2 same arXiv id 1412.6980
+  MERGED hochreiter1997long <- hochreiter1997, M6 | D1 same DOI 10.1162/neco.1997.9.8.1735; D4 identical normalised title + first author 'hochreiter'
+  MERGED he2016deep <- he2015deep, M1 | D6 identical title + first author 'he'; preprint vs published version (2016 vs 2015); D4 identical normalised title + first author 'he'; D6 identical title + first author 'he'; preprint vs published version (2015 vs 2016)
+  MERGED vaswani2017attention <- M2 | D4 identical normalised title + first author 'vaswani'
+  MERGED devlin2019bert <- devlin2018bert, M5 | D6 identical title + first author 'devlin'; preprint vs published version (2019 vs 2018); D4 identical normalised title + first author 'devlin'; D6 identical title + first author 'devlin'; preprint vs published version (2018 vs 2018)
+  MERGED lecun2015deep <- M3 | D4 identical normalised title + first author 'lecun'
+  REVIEW krizhevsky2012 ~ krizhevsky2017imagenet: R1 identical title, same first author, but years 2012 vs 2017
+  KEPT APART he2016identity / M1: same first author and year, different works (title similarity 0.40)
+  DANGLING [9] at P5#s1: [9] -> no reference entry
+  NOT IN LIBRARY M7: Smith & Doe 2021. Quantum residual transformers | Nature Machine Intelligence vol=3 pag=101-110
+  MISMATCH M5 vs devlin2019bert year: manuscript '2018' / library '2019'
+  ORDER numeric citations not in first-appearance order: [3, 1, 2, 5, 4, 6, 9, 7]
+  CLUSTER P4: all 3 citations at the paragraph end - attach each to the sentence it supports
+
+CLAIM SENTENCES without citation: 3 (score>=1.5) | cited sentences: 6
+  P3#s2 [attribution cue 'compared with earlier',named method/resource] Convolutional networks trained on ImageNet reduced the top-5 error substantially compared with earlier methods  -> candidates: krizhevsky2012(10.3); krizhevsky2017imagenet(9.2); srivastava2014dropout(4.2)
+  P4#s1 [attribution cue 'were proposed to'] Recurrent networks with gating units were proposed to address vanishing gradients in long sequences.  -> candidates: hochreiter1997long(6.3); krizhevsky2012(2.8); srivastava2014dropout(2.8)
+  P4#s2 [attribution cue 'achieved state-of-the-art'] Pre-trained bidirectional encoders achieved state-of-the-art results on eleven language understanding benchmar  -> candidates: devlin2019bert(13.5); srivastava2014dropout(2.3); krizhevsky2012(1.9)
+
+NEXT: cite.py read (manuscript with sentence ids + markers), cite.py read --library, then write work/cite/plan.json and run cite.py build

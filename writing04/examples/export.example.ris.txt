@@ -1,0 +1,50 @@
+TY  - CONF
+TI  - ImageNet classification with deep convolutional neural networks
+AU  - Krizhevsky, Alex
+AU  - Sutskever, Ilya
+AU  - Hinton, Geoffrey E.
+T2  - Advances in Neural Information Processing Systems 25
+PY  - 2012
+SP  - 1097
+EP  - 1105
+AB  - A deep convolutional neural network with five convolutional layers, ReLU units and dropout achieved a top-5 test error of 15.3% in ILSVRC-2012, compared with 26.2% for the second-best entry.
+ER  -
+
+TY  - JOUR
+TI  - Adam: A Method for Stochastic Optimization
+AU  - Kingma, Diederik P.
+AU  - Ba, Jimmy
+T2  - arXiv
+PY  - 2014
+UR  - https://arxiv.org/abs/1412.6980
+AB  - Adam is a first-order gradient-based optimizer for stochastic objectives based on adaptive estimates of lower-order moments; it is computationally efficient and well suited to large data and parameter counts.
+ER  -
+
+TY  - JOUR
+TI  - Seventy Years beyond Neural Networks: Retrospect and Prospect
+AU  - Jiao, Licheng
+AU  - Yang, Shuyuan
+AU  - Liu, Fang
+AU  - Wang, Shigang
+AU  - Feng, Zhixi
+T2  - Chinese Journal of Computers
+PY  - 2016
+VL  - 39
+IS  - 8
+SP  - 1697
+EP  - 1716
+DO  - 10.11897/SP.J.1016.2016.01697
+ER  -
+
+TY  - JOUR
+TI  - Long short-term memory
+AU  - Hochreiter, S.
+AU  - Schmidhuber, J.
+T2  - Neural Computation
+PY  - 1997
+VL  - 9
+IS  - 8
+SP  - 1735
+EP  - 1780
+DO  - 10.1162/NECO.1997.9.8.1735
+ER  -
