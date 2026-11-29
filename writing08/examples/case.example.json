@@ -1,0 +1,1 @@
+{"case_id":"dev-t1","task":"Write the Introduction (background, related work, research gap, contributions) for the CABS paper from method.md and results.csv, using only the works in related.bib; IEEE citation style.","output_contract":{"fields":["case_id","status","introduction","references","evidence_map","uncertainties"]}}

@@ -1,0 +1,7 @@
+model,dataset,metric,value
+CABS,arXiv summarisation,ROUGE-L,41.3
+BigBird,arXiv summarisation,ROUGE-L,40.6
+Longformer,arXiv summarisation,ROUGE-L,40.2
+CABS,arXiv summarisation,memory_GB,15.2
+BigBird,arXiv summarisation,memory_GB,18.9
+CABS,max sequence length,tokens,16384
