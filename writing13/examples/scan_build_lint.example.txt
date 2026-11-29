@@ -1,0 +1,30 @@
+CASE: dev-t1 | task: task: Make main.tex compile with pdflatex + BibTeX without errors or undefined references, fix the table and cross-references, keep the content; report each fix.
+PROJECT copied to work/tex/src (edit there; the original stays in work/tex/orig)
+MAIN main.tex | class article[11pt] | engine pdflatex | bibliography: bibtex refs.bib
+FILES main.tex, sections/intro.tex
+PACKAGES amsmth, graphicx, booktabs
+  NOT INSTALLED amsmth.sty
+TEX pdflatex: pdfTeX 3.141592653-2.6-1.40.26 (TeX Live 2025/dev/Debian); xelatex: XeTeX 3.141592653-2.6-0.999996 (TeX Live 2025/dev/Debian); lualatex: This is LuaHBTeX, Version 1.18.0 (TeX Live 2025/dev/Debian); latexmk: Latexmk, John Collins, 11 Dec. 2024. Version 4.86; bibtex: BibTeX 0.99d (TeX Live 2025/dev/Debian); biber: biber version: 2.20
+
+NEXT: texbuild.py build (compile + diagnose), texbuild.py lint, edit files in work/tex/src, repeat; finish with texbuild.py final
+=== build ===
+BUILD main.tex with pdflatex: FAILED after 1 pass(es)
+  $ pdflatex -interaction=nonstopmode -file-line-error main.tex -> rc=1 (0.2s)
+ERROR main.tex:2 [missing_file] LaTeX Error: File `amsmth.sty' not found.
+      -> file not found: install the package / add the file, or fix the name/path [amsmth.sty] -- did you mean 'amsmath'?
+      context: Type X to quit or <RETURN> to proceed, | or enter new name. (Default extension: sty)
+           1| \documentclass[11pt]{article}
+      >    2| \usepackage{amsmth}
+           3| \usepackage{graphicx}
+  (follow-on: Emergency stop.)
+  (follow-on: ==> Fatal error occurred, no output PDF file produced!)
+
+FIRST ERROR is usually the root cause: fix main.tex:2 (missing_file) first, then rebuild.
+=== lint ===
+CHECK main.tex:1 [package] amsmth.sty is not installed in this TeX distribution
+CHECK main.tex:14 [float] \label before \caption in a table: references will point to the section number
+CHECK main.tex:20 [table] row has 4 cells but the column spec 'lcc' has 3 columns
+CHECK main.tex:25 [ref] \ref{fig:missing} has no \label
+CHECK main.tex:25 [cite] \cite{doe2019}: no entry in refs.bib
+REVIEW main.tex:12 [float] [h] alone is often overridden; use [htbp] or [tbp]
+labels 2, refs 2, cites 3, bib entries 2, unused bib entries: unused2018

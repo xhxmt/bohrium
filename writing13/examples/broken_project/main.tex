@@ -1,0 +1,28 @@
+\documentclass[11pt]{article}
+\usepackage{amsmth}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\title{A Short Note}
+\author{Anon}
+\begin{document}
+\maketitle
+\input{sections/intro}
+\section{Results}
+Table~\ref{tab:res} shows the results; the accuracy is ≥ 90\%.
+\begin{table}[h]
+\centering
+\label{tab:res}
+\caption{Main results.}
+\begin{tabular}{lcc}
+\toprule
+Method & Acc & F1 \\
+\midrule
+Ours & 91.2 & 0.88 & 0.1 \\
+Base & 88.0 & 0.85 \\
+\bottomrule
+\end{tabular}
+\end{table}
+As shown in Fig.~\ref{fig:missing}, the loss decreases \cite{smith2020,doe2019}.
+\bibliographystyle{plain}
+\bibliography{refs}
+\end{document}

@@ -1,0 +1,41 @@
+--- a/main.tex
++++ b/main.tex
+@@ -1,4 +1,4 @@
+ \documentclass[11pt]{article}
+-\usepackage{amsmth}
++\usepackage{amsmath}
+ \usepackage{graphicx}
+ \usepackage{booktabs}
+@@ -9,19 +9,19 @@
+ \input{sections/intro}
+ \section{Results}
+-Table~\ref{tab:res} shows the results; the accuracy is ≥ 90\%.
+-\begin{table}[h]
++Table~\ref{tab:res} shows the results; the accuracy is $\geq 90\%$.
++\begin{table}[tbp]
+ \centering
++\caption{Main results.}
+ \label{tab:res}
+-\caption{Main results.}
+ \begin{tabular}{lcc}
+ \toprule
+ Method & Acc & F1 \\
+ \midrule
+-Ours & 91.2 & 0.88 & 0.1 \\
++Ours & 91.2 & 0.88 \\
+ Base & 88.0 & 0.85 \\
+ \bottomrule
+ \end{tabular}
+ \end{table}
+-As shown in Fig.~\ref{fig:missing}, the loss decreases \cite{smith2020,doe2019}.
++The loss decreases \cite{smith2020}.
+ \bibliographystyle{plain}
+ \bibliography{refs}
+--- a/sections/intro.tex
++++ b/sections/intro.tex
+@@ -1,4 +1,4 @@
+ \section{Introduction}
+-We study \texbf{robust} training \cite{smith2020}.
++We study \textbf{robust} training \cite{smith2020}.
+ \begin{equation}
+   L = \sum_i \ell(x_i, y_i) \label{eq:loss}

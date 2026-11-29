@@ -1,0 +1,2 @@
+@article{smith2020, title={Robust training}, author={Smith, John}, journal={J. ML}, year={2020}, volume={1}, pages={1--10}}
+@article{unused2018, title={Unused}, author={Nobody, A.}, journal={X}, year={2018}}

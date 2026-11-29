@@ -1,0 +1,1 @@
+{"case_id":"dev-t1","task":"Make main.tex compile with pdflatex + BibTeX without errors or undefined references, fix the table and cross-references, keep the content; report each fix.","output_contract":{"fields":["case_id","status","fixed_source","compiled_pdf","build_log","fixes","uncertainties"],"files":["main.pdf"]}}

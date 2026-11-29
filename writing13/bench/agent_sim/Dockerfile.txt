@@ -1,0 +1,10 @@
+# Approximation of the evaluator image for the LaTeX task: scientific python + TeX Live (pdflatex, xelatex, latexmk, bibtex, biber)
+FROM python:3.11-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      texlive-latex-base texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended texlive-xetex \
+      texlive-lang-chinese texlive-bibtex-extra biber latexmk lmodern fonts-noto-cjk poppler-utils ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir pymupdf numpy
+RUN mkdir -p /app/work /app/output /input /skills
+WORKDIR /app/work
+CMD ["sleep", "infinity"]

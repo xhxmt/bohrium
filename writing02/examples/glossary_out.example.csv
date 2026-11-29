@@ -1,0 +1,6 @@
+term,preferred,avoid,source,uses_after
+pre-training,pre-training,pretraining; pre training,glossary.csv,2
+dataset,dataset,data set; data-set,glossary.csv,0
+graph neural network,graph neural network (GNN),,glossary.csv,0
+neural,neural,Neural,"auto: variants in the original {'neural': 1, 'Neural': 1}",
+GNNs,"Graph neural networks (GNNs) at first use, GNNs afterwards",,abbreviation defined at P2#s1,2

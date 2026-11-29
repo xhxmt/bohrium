@@ -1,0 +1,11 @@
+CASE: dev-t1 | task: task: Polish the abstract and introduction of manuscript.md for a chemistry journal: fix grammar, unify terminology with glossary.csv, keep the academic register, do not change claims, numbers or citations; give a sentence-by-sentence change list.
+TEXT manuscript.md [md] 4 blocks
+SPELLING target: not stated (mixed variants are reported)
+SENTENCES: 10 (en) | register: journal | glossary: 3 entries from glossary.csv | style rules: none
+HINTS (possible errors, verify each): {'chinglish': 4, 'grammar': 6, 'register': 2}
+  TERM VARIANTS neural x1, Neural x1
+  GLOSSARY avoid-form of 'pre-training' -> 'pre-training' at P2#s3
+  GLOSSARY avoid-form of 'dataset' -> 'dataset' at P2#s3
+  ABBREVIATION GNN defined 2 times (P2#s1, P4#s1) - define once at first use
+
+NEXT: polish.py read (sentences with ids + hints), then write work/polish/edits-1.md (only changed sentences) and run polish.py build
