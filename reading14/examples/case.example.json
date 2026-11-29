@@ -1,0 +1,1 @@
+{"case_id":"example-psc","task":"Decompose Section 2.4 into atomic assertions with minimal evidence (example run)","materials":[{"path":"/input/material.json"},{"path":"/input/publisher.xml"}],"output_contract":{"fields":["case_id","status","assertions","source_metadata","quality_checks","uncertainties"],"files":["nanopubs.trig"]}}

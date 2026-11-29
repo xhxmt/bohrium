@@ -1,0 +1,193 @@
+# Excerpt: first 2 of 20 nanopublications (full file has 20). Illustrative only, not an official case result.
+@prefix np: <http://www.nanopub.org/nschema#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix dct: <http://purl.org/dc/terms/> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix oa: <http://www.w3.org/ns/oa#> .
+@prefix cito: <http://purl.org/spar/cito/> .
+@prefix bibo: <http://purl.org/ontology/bibo/> .
+@prefix pav: <http://purl.org/pav/> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix cv: <https://github.com/xhxmt/bohrium/blob/main/reading14/docs/VOCAB.md#> .
+@prefix ent: <https://example.org/np/example-psc/entity/> .
+
+<https://example.org/np/example-psc/np/a1#Head> {
+  <https://example.org/np/example-psc/np/a1>
+    rdf:type np:Nanopublication ;
+    np:hasAssertion <https://example.org/np/example-psc/np/a1#assertion> ;
+    np:hasProvenance <https://example.org/np/example-psc/np/a1#provenance> ;
+    np:hasPublicationInfo <https://example.org/np/example-psc/np/a1#pubinfo> .
+}
+
+<https://example.org/np/example-psc/np/a1#assertion> {
+  ent:champion-adt-treated-device
+    cv:has_value "23.9 %" ;
+    rdfs:label "champion ADT-treated device" .
+  <https://example.org/np/example-psc/np/a1#claim>
+    rdf:type cv:AtomicClaim ;
+    rdfs:label "The champion ADT-treated p-i-n device achieves a power conversion efficiency of 23.9%." ;
+    cv:subject ent:champion-adt-treated-device ;
+    cv:predicate cv:has_value ;
+    cv:metric ent:power-conversion-efficiency-pce ;
+    cv:value "23.9" ;
+    cv:unit "%" ;
+    cv:condition "p-i-n planar device fabricated in ambient air" ;
+    cv:condition "standard AM 1.5G illumination" ;
+    cv:claimKind cv:result ;
+    cv:polarity "positive" .
+  ent:power-conversion-efficiency-pce
+    rdfs:label "power conversion efficiency (PCE)" .
+}
+
+<https://example.org/np/example-psc/np/a1#provenance> {
+  <https://example.org/np/example-psc/np/a1#assertion>
+    cv:evidenceType cv:direct ;
+    cv:confidence "high" ;
+    cv:confidenceBasis "verbatim evidence; numbers found in evidence; evidence type direct" ;
+    cv:atomicity "atomic" ;
+    prov:wasDerivedFrom <https://doi.org/10.3390/molecules31193485> ;
+    cito:citesAsEvidence <https://doi.org/10.3390/molecules31193485> ;
+    cv:hasEvidence <https://example.org/np/example-psc/np/a1#evidence-1> .
+  <https://example.org/np/example-psc/np/a1#evidence-1>
+    rdf:type oa:SpecificResource ;
+    oa:hasSource <https://doi.org/10.3390/molecules31193485> ;
+    cv:sourceId "S1" ;
+    cv:paragraphId "sec2dot4-molecules-31-03485-p1" ;
+    cv:locator "S1/sec2dot4-molecules-31-03485-p1#s3" ;
+    cv:section "2. Results > 2.4. Photovoltaic Characterization" ;
+    oa:hasSelector <https://example.org/np/example-psc/np/a1#evidence-1-quote> ;
+    oa:hasSelector <https://example.org/np/example-psc/np/a1#evidence-1-position> .
+  <https://example.org/np/example-psc/np/a1#evidence-1-quote>
+    rdf:type oa:TextQuoteSelector ;
+    oa:exact "The champion ADT-treated device achieves a remarkable power conversion efficiency (PCE) of 23.9%" ;
+    oa:prefix "ed under standard AM 1.5G illumination. " ;
+    oa:suffix " with an open-circuit voltage (Voc) of 1" .
+  <https://example.org/np/example-psc/np/a1#evidence-1-position>
+    rdf:type oa:TextPositionSelector ;
+    oa:start "578"^^xsd:nonNegativeInteger ;
+    oa:end "674"^^xsd:nonNegativeInteger .
+}
+
+<https://example.org/np/example-psc/np/a1#pubinfo> {
+  <https://doi.org/10.3390/molecules31193485>
+    dct:title "Efficient and Ambient-Air Processed Perovskite Solar Cells Enabled by Adamantanethiol as a Dual-Action Modulator" ;
+    dct:creator "Fujie Cai" ;
+    dct:creator "Xin Deng" ;
+    dct:creator "Yuwei Xia" ;
+    dct:creator "Pengwei Wan" ;
+    dct:creator "Yong Du" ;
+    dct:creator "Xiangjian Cheng" ;
+    dct:creator "Yifeng Li" ;
+    dct:creator "Jiahao Deng" ;
+    dct:creator "Yintong Pu" ;
+    dct:creator "Jingwen Huang" ;
+    dct:creator "Yong Li" ;
+    dct:creator "Chen Sun" ;
+    dct:creator "Weifan Luo" ;
+    dct:creator "Marco Anni" ;
+    bibo:doi "10.3390/molecules31193485" ;
+    dct:issued "2026"^^xsd:gYear ;
+    dct:identifier "PMC13666207" ;
+    cv:journal "Molecules" ;
+    bibo:volume "31" ;
+    bibo:issue "19" ;
+    dct:license <https://creativecommons.org/licenses/by/4.0/> ;
+    cv:sha256 "5f376f987a4f5bb6ef25eaf71bdc8719ba31ab3ff91c97a49590aeb5da3cca44" .
+  <https://example.org/np/example-psc/np/a1>
+    dct:created "2026-11-29T06:41:44+00:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy "nanopub.py 1.0 (agent-written assertions, script-verified evidence)" ;
+    cv:caseId "example-psc" ;
+    cv:publicationStatus "local, unsigned, not published to a nanopub server" ;
+    cv:contentHash "sha256:48b57c4cc1120f76781f49096474b459fbdae8100de1fa995b1608413f764d76" .
+}
+
+<https://example.org/np/example-psc/np/a2#Head> {
+  <https://example.org/np/example-psc/np/a2>
+    rdf:type np:Nanopublication ;
+    np:hasAssertion <https://example.org/np/example-psc/np/a2#assertion> ;
+    np:hasProvenance <https://example.org/np/example-psc/np/a2#provenance> ;
+    np:hasPublicationInfo <https://example.org/np/example-psc/np/a2#pubinfo> .
+}
+
+<https://example.org/np/example-psc/np/a2#assertion> {
+  ent:champion-adt-treated-device
+    cv:has_value "1.165 V" ;
+    rdfs:label "champion ADT-treated device" .
+  <https://example.org/np/example-psc/np/a2#claim>
+    rdf:type cv:AtomicClaim ;
+    rdfs:label "The champion ADT-treated p-i-n device has an open-circuit voltage of 1.165 V." ;
+    cv:subject ent:champion-adt-treated-device ;
+    cv:predicate cv:has_value ;
+    cv:metric ent:open-circuit-voltage-voc ;
+    cv:value "1.165" ;
+    cv:unit "V" ;
+    cv:condition "p-i-n planar device fabricated in ambient air" ;
+    cv:claimKind cv:result ;
+    cv:polarity "positive" .
+  ent:open-circuit-voltage-voc
+    rdfs:label "open-circuit voltage (Voc)" .
+}
+
+<https://example.org/np/example-psc/np/a2#provenance> {
+  <https://example.org/np/example-psc/np/a2#assertion>
+    cv:evidenceType cv:direct ;
+    cv:confidence "high" ;
+    cv:confidenceBasis "verbatim evidence; numbers found in evidence; evidence type direct" ;
+    cv:atomicity "atomic" ;
+    prov:wasDerivedFrom <https://doi.org/10.3390/molecules31193485> ;
+    cito:citesAsEvidence <https://doi.org/10.3390/molecules31193485> ;
+    cv:hasEvidence <https://example.org/np/example-psc/np/a2#evidence-1> .
+  <https://example.org/np/example-psc/np/a2#evidence-1>
+    rdf:type oa:SpecificResource ;
+    oa:hasSource <https://doi.org/10.3390/molecules31193485> ;
+    cv:sourceId "S1" ;
+    cv:paragraphId "sec2dot4-molecules-31-03485-p1" ;
+    cv:locator "S1/sec2dot4-molecules-31-03485-p1#s3" ;
+    cv:section "2. Results > 2.4. Photovoltaic Characterization" ;
+    oa:hasSelector <https://example.org/np/example-psc/np/a2#evidence-1-quote> ;
+    oa:hasSelector <https://example.org/np/example-psc/np/a2#evidence-1-position> .
+  <https://example.org/np/example-psc/np/a2#evidence-1-quote>
+    rdf:type oa:TextQuoteSelector ;
+    oa:exact "an open-circuit voltage (Voc) of 1.165 V" ;
+    oa:prefix "nversion efficiency (PCE) of 23.9% with " ;
+    oa:suffix ", a short-circuit current density (Jsc) " .
+  <https://example.org/np/example-psc/np/a2#evidence-1-position>
+    rdf:type oa:TextPositionSelector ;
+    oa:start "680"^^xsd:nonNegativeInteger ;
+    oa:end "720"^^xsd:nonNegativeInteger .
+}
+
+<https://example.org/np/example-psc/np/a2#pubinfo> {
+  <https://doi.org/10.3390/molecules31193485>
+    dct:title "Efficient and Ambient-Air Processed Perovskite Solar Cells Enabled by Adamantanethiol as a Dual-Action Modulator" ;
+    dct:creator "Fujie Cai" ;
+    dct:creator "Xin Deng" ;
+    dct:creator "Yuwei Xia" ;
+    dct:creator "Pengwei Wan" ;
+    dct:creator "Yong Du" ;
+    dct:creator "Xiangjian Cheng" ;
+    dct:creator "Yifeng Li" ;
+    dct:creator "Jiahao Deng" ;
+    dct:creator "Yintong Pu" ;
+    dct:creator "Jingwen Huang" ;
+    dct:creator "Yong Li" ;
+    dct:creator "Chen Sun" ;
+    dct:creator "Weifan Luo" ;
+    dct:creator "Marco Anni" ;
+    bibo:doi "10.3390/molecules31193485" ;
+    dct:issued "2026"^^xsd:gYear ;
+    dct:identifier "PMC13666207" ;
+    cv:journal "Molecules" ;
+    bibo:volume "31" ;
+    bibo:issue "19" ;
+    dct:license <https://creativecommons.org/licenses/by/4.0/> ;
+    cv:sha256 "5f376f987a4f5bb6ef25eaf71bdc8719ba31ab3ff91c97a49590aeb5da3cca44" .
+  <https://example.org/np/example-psc/np/a2>
+    dct:created "2026-11-29T06:41:44+00:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy "nanopub.py 1.0 (agent-written assertions, script-verified evidence)" ;
+    cv:caseId "example-psc" ;
+    cv:publicationStatus "local, unsigned, not published to a nanopub server" ;
+    cv:contentHash "sha256:ce1b60083814733c013050a90630e2af791cb0f0263ff1d973f5de96e9fe6570" .
+}

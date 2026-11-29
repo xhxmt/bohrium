@@ -1,0 +1,347 @@
+{
+ "assertions": [
+  {
+   "id": "A1",
+   "g": "G1",
+   "k": "result",
+   "st": "The champion ADT-treated p-i-n device achieves a power conversion efficiency of 23.9%.",
+   "s": "champion ADT-treated device",
+   "p": "has_value",
+   "o": "power conversion efficiency (PCE)",
+   "v": "23.9",
+   "u": "%",
+   "c": [
+    "p-i-n planar device fabricated in ambient air",
+    "standard AM 1.5G illumination"
+   ],
+   "e": [
+    "S1/sec2dot4-molecules-31-03485-p1|The champion ADT-treated device achieves a remarkable power conversion efficiency (PCE) of 23.9%"
+   ]
+  },
+  {
+   "id": "A2",
+   "g": "G1",
+   "k": "result",
+   "st": "The champion ADT-treated p-i-n device has an open-circuit voltage of 1.165 V.",
+   "s": "champion ADT-treated device",
+   "p": "has_value",
+   "o": "open-circuit voltage (Voc)",
+   "v": "1.165",
+   "u": "V",
+   "c": [
+    "p-i-n planar device fabricated in ambient air"
+   ],
+   "e": [
+    "S1/sec2dot4-molecules-31-03485-p1|an open-circuit voltage (Voc) of 1.165 V"
+   ]
+  },
+  {
+   "id": "A3",
+   "g": "G1",
+   "k": "result",
+   "st": "The champion ADT-treated p-i-n device has a short-circuit current density of 24.46 mA cm-2.",
+   "s": "champion ADT-treated device",
+   "p": "has_value",
+   "o": "short-circuit current density (Jsc)",
+   "v": "24.46",
+   "u": "mA cm-2",
+   "c": [
+    "p-i-n planar device fabricated in ambient air"
+   ],
+   "e": [
+    "S1/sec2dot4-molecules-31-03485-p1|a short-circuit current density (Jsc) of 24.46 mA cm−2"
+   ]
+  },
+  {
+   "id": "A4",
+   "g": "G1",
+   "k": "result",
+   "st": "The champion ADT-treated p-i-n device has a fill factor of 83.4%.",
+   "s": "champion ADT-treated device",
+   "p": "has_value",
+   "o": "fill factor (FF)",
+   "v": "83.4",
+   "u": "%",
+   "c": [
+    "p-i-n planar device fabricated in ambient air"
+   ],
+   "e": [
+    "S1/sec2dot4-molecules-31-03485-p1|a fill factor (FF) of 83.4%"
+   ]
+  },
+  {
+   "id": "A5",
+   "g": "G2",
+   "k": "result",
+   "st": "The best control p-i-n device yields a PCE of 23.5%.",
+   "s": "best control device",
+   "p": "has_value",
+   "o": "power conversion efficiency (PCE)",
+   "v": "23.5",
+   "u": "%",
+   "c": [
+    "p-i-n planar device fabricated in ambient air"
+   ],
+   "e": [
+    "S1/sec2dot4-molecules-31-03485-p1|the best control device, which yielded a PCE of 23.5%"
+   ]
+  },
+  {
+   "id": "A6",
+   "g": "G2",
+   "k": "comparison",
+   "st": "The champion ADT-treated p-i-n device has a higher PCE (23.9%) than the best control device (23.5%).",
+   "s": "champion ADT-treated device",
+   "p": "outperforms",
+   "o": "best control device",
+   "v": "23.9 vs 23.5",
+   "u": "% PCE",
+   "c": [
+    "p-i-n planar device fabricated in ambient air"
+   ],
+   "e": [
+    "S1/sec2dot4-molecules-31-03485-p1|This represents a marked improvement over the best control device, which yielded a PCE of 23.5%"
+   ]
+  },
+  {
+   "id": "A7",
+   "k": "result",
+   "st": "ADT-treated devices show a consistently higher photo response than the control across the entire visible spectrum in EQE measurements.",
+   "s": "ADT-treated device",
+   "p": "outperforms",
+   "o": "control device",
+   "c": [
+    "external quantum efficiency (EQE)",
+    "entire visible spectrum"
+   ],
+   "e": [
+    "S1/sec2dot4-molecules-31-03485-p1|Compared to the control, the ADT-treated device exhibits a consistently higher photo response across the entire visible spectrum"
+   ]
+  },
+  {
+   "id": "A8",
+   "k": "result",
+   "st": "ADT treatment reduces the trap-filled limit voltage (VTFL) in SCLC analysis.",
+   "s": "ADT treatment",
+   "p": "decreases",
+   "o": "trap-filled limit voltage (VTFL)",
+   "c": [
+    "SCLC analysis"
+   ],
+   "e": [
+    "S1/sec2dot4-molecules-31-03485-p1|SCLC analysis reveals a prominent reduction in the trap-filled limit voltage (VTFL) upon ADT treatment"
+   ]
+  },
+  {
+   "id": "A9",
+   "g": "G3",
+   "k": "result",
+   "st": "At 0.5 mg/mL ADT the champion PCE is 21.71% versus 21.33% for the freshly prepared control.",
+   "s": "0.5 mg/mL ADT-treated device",
+   "p": "outperforms",
+   "o": "freshly prepared control",
+   "v": "21.71 vs 21.33",
+   "u": "% PCE",
+   "c": [
+    "ADT concentration 0.5 mg/mL"
+   ],
+   "e": [
+    "S1/sec2dot4-molecules-31-03485-p1|The champion PCE was slightly improved to 21.71%, compared with 21.33% for the freshly prepared control"
+   ]
+  },
+  {
+   "id": "A10",
+   "g": "G3",
+   "k": "result",
+   "st": "At 0.5 mg/mL ADT, Voc, Jsc, FF and PCE remain essentially comparable to the control in the statistical data.",
+   "s": "0.5 mg/mL ADT-treated devices",
+   "p": "comparable_to",
+   "o": "control devices",
+   "c": [
+    "ADT concentration 0.5 mg/mL",
+    "statistical data (Figure S12)"
+   ],
+   "et": "negative",
+   "e": [
+    "S1/sec2dot4-molecules-31-03485-p1|the overall statistical data show that Voc, Jsc, FF, and PCE remained essentially comparable between the two groups"
+   ]
+  },
+  {
+   "id": "A11",
+   "g": "G3",
+   "k": "conclusion",
+   "st": "0.5 mg/mL is below the effective concentration threshold for ADT passivation.",
+   "s": "0.5 mg/mL ADT",
+   "p": "is_a",
+   "o": "concentration below the effective threshold for ADT passivation",
+   "et": "indirect",
+   "n": "inferred by the authors from the comparable statistics (A10)",
+   "e": [
+    "S1/sec2dot4-molecules-31-03485-p1|indicating that 0.5 mg/mL is below the effective concentration threshold for ADT passivation"
+   ]
+  },
+  {
+   "id": "A12",
+   "g": "G4",
+   "k": "result",
+   "st": "The ADT-treated champion n-i-p device achieves a PCE of 23.91%.",
+   "s": "ADT-treated champion n-i-p device",
+   "p": "has_value",
+   "o": "power conversion efficiency (PCE)",
+   "v": "23.91",
+   "u": "%",
+   "c": [
+    "n-i-p architecture ITO/SnO2/Perovskite/ADT/Spiro-OMeTAD/Ag",
+    "ambient air"
+   ],
+   "e": [
+    "S1/sec2dot4-molecules-31-03485-p1|The ADT-treated champion device achieved a PCE of 23.91%"
+   ]
+  },
+  {
+   "id": "A13",
+   "g": "G4",
+   "k": "result",
+   "st": "The n-i-p control device has a PCE of 20.86%.",
+   "s": "n-i-p control device",
+   "p": "has_value",
+   "o": "power conversion efficiency (PCE)",
+   "v": "20.86",
+   "u": "%",
+   "c": [
+    "n-i-p architecture"
+   ],
+   "e": [
+    "S1/sec2dot4-molecules-31-03485-p1|substantially higher than that of the control device (20.86%)"
+   ]
+  },
+  {
+   "id": "A14",
+   "g": "G4",
+   "k": "hypothesis",
+   "st": "ADT optimizes the interfacial energy alignment and facilitates hole extraction toward Spiro-OMeTAD in n-i-p devices.",
+   "s": "ADT",
+   "p": "increases",
+   "o": "hole extraction toward the Spiro-OMeTAD layer",
+   "c": [
+    "n-i-p configuration"
+   ],
+   "e": [
+    "S1/sec2dot4-molecules-31-03485-p1|suggesting that ADT optimizes the interfacial energy alignment and facilitates hole extraction toward the Spiro-OMeTAD layer"
+   ]
+  },
+  {
+   "id": "A15",
+   "g": "G5",
+   "k": "result",
+   "st": "Inverted p-i-n devices show only a modest PCE enhancement of around 0.4% with ADT.",
+   "s": "ADT treatment",
+   "p": "increases",
+   "o": "PCE of inverted p-i-n devices",
+   "v": "around 0.4",
+   "u": "%",
+   "e": [
+    "S1/sec2dot4-molecules-31-03485-p1|the inverted (p-i-n) devices showed only a modest PCE enhancement around 0.4%"
+   ]
+  },
+  {
+   "id": "A16",
+   "g": "G5",
+   "k": "hypothesis",
+   "st": "The modest p-i-n enhancement is attributed to unfavorable energy-level alignment at the perovskite/PCBM interface.",
+   "s": "unfavorable energy-level alignment at the perovskite/PCBM interface",
+   "p": "causes",
+   "o": "modest PCE enhancement in p-i-n devices",
+   "et": "hypothesis",
+   "n": "authors' attribution ('which we attribute to'), not measured",
+   "e": [
+    "S1/sec2dot4-molecules-31-03485-p1|which we attribute to the unfavorable energy-level alignment at the perovskite/PCBM interface"
+   ]
+  },
+  {
+   "id": "A17",
+   "g": "G6",
+   "k": "result",
+   "st": "The unencapsulated ADT-treated device retains over 95% of its initial PCE after 400 h of continuous MPP operation.",
+   "s": "ADT-treated device",
+   "p": "has_value",
+   "o": "retained fraction of initial PCE",
+   "v": "over 95",
+   "u": "%",
+   "c": [
+    "unencapsulated",
+    "MPP tracking under continuous one-sun illumination",
+    "400 h"
+   ],
+   "e": [
+    "S1/sec2dot4-molecules-31-03485-p1|the ADT-treated device retains over 95% of its initial PCE after 400 h of continuous operation"
+   ]
+  },
+  {
+   "id": "A18",
+   "g": "G6",
+   "k": "result",
+   "st": "The unencapsulated control device retains approximately 90% of its initial PCE after 400 h of continuous MPP operation.",
+   "s": "control device",
+   "p": "has_value",
+   "o": "retained fraction of initial PCE",
+   "v": "approximately 90",
+   "u": "%",
+   "c": [
+    "unencapsulated",
+    "MPP tracking under continuous one-sun illumination",
+    "400 h"
+   ],
+   "e": [
+    "S1/sec2dot4-molecules-31-03485-p1|while the control device retains approximately 90% of its initial PCE"
+   ]
+  },
+  {
+   "id": "A19",
+   "k": "method",
+   "st": "All solution-processing steps were conducted in ambient air at 20-25 °C and 40-60% RH.",
+   "s": "solution-processing steps",
+   "p": "located_in",
+   "o": "ambient air",
+   "c": [
+    "20–25 °C",
+    "40–60% RH"
+   ],
+   "et": "method",
+   "e": [
+    "S1/abs-p1|All solution-processing steps were conducted in ambient air (20–25 °C, 40–60% RH)"
+   ]
+  },
+  {
+   "id": "A20",
+   "k": "hypothesis",
+   "st": "The rigid adamantane skeleton of ADT may provide a sterically bulky and chemically robust platform.",
+   "s": "rigid three-dimensional adamantane skeleton",
+   "p": "enables",
+   "o": "sterically bulky and chemically robust platform",
+   "e": [
+    "S1/sec2dot1-molecules-31-03485-p1|we hypothesize that the rigid three-dimensional adamantane skeleton may provide a sterically bulky and chemically robust platform"
+   ]
+  }
+ ],
+ "target_paragraphs": [
+  "S1/sec2dot4-molecules-31-03485-p1"
+ ],
+ "not_reported": [
+  "number of devices behind the champion values other than the 10-device statistics",
+  "uncertainty (std) of the champion PCE"
+ ],
+ "uncertainties": [
+  "Figures S9-S15 (supplementary) are not part of the material; statements that rely on them are bound to the main-text sentences only",
+  "sentences s1, s2, s7, s10, s13, s14, s19 of Section 2.4 describe the device stack, figures or the procedure and were listed as non-claim sentences; s5, s8, s18 and s21 are claim-like but rely on Figures S9/S10 or restate A1-A18, left uncovered in this example"
+ ],
+ "non_claim_sentences": [
+  "S1/sec2dot4-molecules-31-03485-p1#s1",
+  "S1/sec2dot4-molecules-31-03485-p1#s2",
+  "S1/sec2dot4-molecules-31-03485-p1#s7",
+  "S1/sec2dot4-molecules-31-03485-p1#s10",
+  "S1/sec2dot4-molecules-31-03485-p1#s13",
+  "S1/sec2dot4-molecules-31-03485-p1#s14",
+  "S1/sec2dot4-molecules-31-03485-p1#s19"
+ ]
+}
