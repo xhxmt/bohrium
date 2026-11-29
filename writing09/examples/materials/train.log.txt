@@ -1,0 +1,10 @@
+2026-10-02 09:12:01 commit 3f9a2c1
+2026-10-02 09:12:01 torch 2.1.2 CUDA 12.1 python 3.10.13
+2026-10-02 09:12:02 device: NVIDIA A100-SXM4-40GB x1
+2026-10-02 09:12:02 Namespace(batch_size=64, config='config.yaml', epochs=30, label_smoothing=0.1, lr=0.005, seed=42)
+$ python train.py --config config.yaml --lr 0.005
+epoch 1/30 train loss=2.113 train acc=41.2 val acc=55.3
+epoch 10/30 train loss=0.611 train acc=81.7 val acc=84.9
+epoch 20/30 train loss=0.402 train acc=88.9 val acc=89.6
+epoch 30/30 train loss=0.355 train acc=90.4 val acc=90.1
+test acc=89.7 test f1=0.881

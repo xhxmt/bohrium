@@ -1,0 +1,19 @@
+model:
+  backbone: resnet50
+  pretrained: imagenet
+  num_classes: 12
+train:
+  optimizer: sgd
+  lr: 0.01
+  momentum: 0.9
+  weight_decay: 0.0001
+  batch_size: 64
+  epochs: 30
+  scheduler: cosine
+  warmup_epochs: 2
+data:
+  image_size: 224
+  augment: [random_resized_crop, hflip, color_jitter]
+  val_ratio: 0.1
+  test_ratio: 0.2
+seed: 42

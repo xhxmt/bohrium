@@ -1,0 +1,4 @@
+method,test_acc,test_f1,params_M
+ResNet-50 (ours),89.7,0.881,23.5
+MobileNetV3-L,85.2,0.836,4.2
+ViT-B/16,88.1,0.866,85.8

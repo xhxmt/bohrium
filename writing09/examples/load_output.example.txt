@@ -1,0 +1,35 @@
+CASE: dev-t1 | task: task: Write the Methods and Experiments section (English, for a conference paper) for the leaf-disease classifier from the attached code, config, training log, data card and notes. Every parameter must match the materials; mark anything missing for the author.
+MATERIALS:
+  DATA_CARD.md                                  doc             7 lines
+  config.yaml                                   config         20 lines
+  notes.md                                      doc             6 lines
+  requirements.txt                              env             5 lines
+  results.csv                                   table           5 lines
+  train.log                                     log            11 lines
+  train.py                                      code           25 lines
+FACTS: 73 (param 25, note 10, env 7, metric 7, split 5, seed 5, data 3, baseline 3, repeat 2, step 2, other 1, version 1, hardware 1, command 1)
+  F8 [seed] seed = 42  <- DATA_CARD.md:5
+  F10 [param] model.backbone = resnet50  <- config.yaml:2  (model)
+  F13 [param] train.optimizer = sgd  <- config.yaml:6  (optimizer)
+  F14 [param] train.lr = 0.01  <- config.yaml:7  (learning_rate)
+  F16 [param] train.weight_decay = 0.0001  <- config.yaml:9  (weight_decay)
+  F17 [param] train.batch_size = 64  <- config.yaml:10  (batch_size)
+  F18 [param] train.epochs = 30  <- config.yaml:11  (epochs)
+  F25 [seed] seed = 42  <- config.yaml:19
+  F31 [repeat] num_runs = 1  <- notes.md:4
+  F49 [param] batch_size = 64  <- train.log:4
+  F51 [param] epochs = 30  <- train.log:4
+  F53 [param] lr = 0.005  <- train.log:4  (learning_rate)
+  F54 [seed] seed = 42  <- train.log:4
+  F58 [param] epochs (from log) = 30  <- train.log:6  (epochs)
+  F65 [param] lr = 0.01  <- train.py:9  (learning_rate)
+  F66 [param] batch_size = 64  <- train.py:10
+  F67 [param] epochs = 30  <- train.py:11
+  F68 [seed] seed = 42  <- train.py:12
+  F70 [seed] seed = args.seed  <- train.py:18
+  CONFLICT learning_rate: 0.01 (config.yaml:7, train.py:9) vs 0.005 (train.log:4)
+GAPS (ask the author / mark in the text):
+  GAP repro/unpinned packages: Which versions of timm were installed (unpinned in the requirements)?
+  GAP setup/single run: Results come from a single run: report this, or add runs with different seeds and give mean ± std?
+
+NEXT: methods.py read --facts (all facts by category), read --file NAME, then write work/methods/section.md with {{F<id>}} for every value and run methods.py build
