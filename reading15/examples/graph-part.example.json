@@ -1,0 +1,195 @@
+{
+ "_note": "示例：Agent 写的第一个图谱分片 graph-primary-1.json（示意）",
+ "entities": [
+  {
+   "id": "ADT",
+   "n": "1-adamantanethiol",
+   "t": "Compound",
+   "a": [
+    "ADT"
+   ],
+   "m": [
+    "primary/abs-p1|1-adamantanethiol (ADT)"
+   ],
+   "mb": "同一化学物种 1-adamantanethiol；仅第一篇使用，第二篇未使用，故无跨篇样品共享"
+  },
+  {
+   "id": "PCE",
+   "n": "power conversion efficiency",
+   "t": "Metric",
+   "a": [
+    "PCE"
+   ],
+   "m": [
+    "primary/abs-p1|power conversion efficiency of 23.9%",
+    "secondary/sec3-materials-19-04184-p13|power conversion efficiency (PCE) of 18.19%"
+   ],
+   "mb": "同一标准光伏效率指标定义（AM1.5G 下的 PCE），数值按各篇分别记录"
+  },
+  {
+   "id": "S1:invPSC",
+   "n": "inverted perovskite solar cells",
+   "t": "Device",
+   "m": [
+    "primary/abs-p1|inverted perovskite solar cells"
+   ]
+  },
+  {
+   "id": "S1:dev_ADT",
+   "n": "ADT-modified inverted devices",
+   "t": "Device",
+   "m": [
+    "primary/sec1-molecules-31-03485-p2|ADT-modified inverted devices fabricated in ambient air",
+    "primary/abs-p1|inverted perovskite solar cells fabricated entirely in ambient air"
+   ],
+   "a": [
+    "ADT-treated device",
+    "inverted perovskite solar cells fabricated entirely in ambient air"
+   ]
+  },
+  {
+   "id": "S1:control",
+   "n": "control devices",
+   "t": "Device",
+   "m": [
+    "primary/sec1-molecules-31-03485-p2|compared to the control devices"
+   ],
+   "a": [
+    "control device",
+    "best control device"
+   ]
+  },
+  {
+   "id": "MPP",
+   "n": "maximum power point (MPP) tracking",
+   "t": "Method",
+   "a": [
+    "MPPT"
+   ],
+   "m": [
+    "primary/abs-p1|maximum power point (MPP) tracking under continuous illumination"
+   ],
+   "mb": "通用稳定性表征方法（MPP 追踪），两篇各自测自己的器件"
+  },
+  {
+   "id": "TA",
+   "n": "transient absorption (TA) spectroscopy",
+   "t": "Technique",
+   "a": [
+    "TAS"
+   ],
+   "m": [
+    "primary/abs-p1|transient absorption (TA) spectroscopy"
+   ],
+   "mb": "同一表征方法名；两篇不是同一次测量"
+  },
+  {
+   "id": "THZTDS",
+   "n": "terahertz time-domain spectroscopy (THz-TDS)",
+   "t": "Technique",
+   "m": [
+    "primary/abs-p1|terahertz time-domain spectroscopy (THz-TDS)"
+   ],
+   "a": [
+    "THz-TDS"
+   ]
+  },
+  {
+   "id": "S1:ambientair",
+   "n": "ambient air (20–25 °C, 40–60% RH)",
+   "t": "Condition",
+   "m": [
+    "primary/abs-p1|ambient air (20–25 °C, 40–60% RH)"
+   ]
+  },
+  {
+   "id": "S1:stab400",
+   "n": "400 h of maximum power point (MPP) tracking",
+   "t": "Result",
+   "m": [
+    "primary/abs-p1|maintaining superior performance during 400 h"
+   ]
+  }
+ ],
+ "relations": [
+  {
+   "id": "P1-1",
+   "h": "S1:dev_ADT",
+   "r": "has_value",
+   "t": "PCE",
+   "v": "23.9%",
+   "c": "ambient air, inverted structure",
+   "e": [
+    "primary/abs-p1|achieve a power conversion efficiency of 23.9%"
+   ]
+  },
+  {
+   "id": "P1-2",
+   "h": "S1:dev_ADT",
+   "r": "uses",
+   "t": "ADT",
+   "e": [
+    "primary/abs-p1|incorporating ADT achieve a power conversion efficiency of 23.9%"
+   ]
+  },
+  {
+   "id": "P1-3",
+   "h": "S1:dev_ADT",
+   "r": "improves",
+   "t": "PCE",
+   "v": "23.9%",
+   "e": [
+    "primary/sec1-molecules-31-03485-p2|achieved a champion power conversion efficiency of 23.9%"
+   ]
+  },
+  {
+   "id": "P1-4",
+   "h": "S1:dev_ADT",
+   "r": "compared_with",
+   "t": "S1:control",
+   "e": [
+    "primary/sec1-molecules-31-03485-p2|compared to the control devices"
+   ]
+  },
+  {
+   "id": "P1-5",
+   "h": "S1:dev_ADT",
+   "r": "improves",
+   "t": "S1:stab400",
+   "c": "damp-heat conditions",
+   "e": [
+    "primary/sec1-molecules-31-03485-p2|enhanced operational stability under damp-heat conditions compared to the control devices"
+   ],
+   "v": "enhanced operational stability"
+  },
+  {
+   "id": "P1-6",
+   "h": "S1:dev_ADT",
+   "r": "measured_by",
+   "t": "MPP",
+   "v": "400 h",
+   "c": "continuous illumination; ambient air",
+   "e": [
+    "primary/abs-p1|during 400 h of maximum power point (MPP) tracking under continuous illumination"
+   ]
+  },
+  {
+   "id": "P1-7",
+   "h": "S1:dev_ADT",
+   "r": "measured_by",
+   "t": "THZTDS",
+   "e": [
+    "primary/abs-p1|terhertz time-domain spectroscopy (THz-TDS)"
+   ]
+  },
+  {
+   "id": "P1-8",
+   "h": "S1:dev_ADT",
+   "r": "uses",
+   "t": "S1:ambientair",
+   "e": [
+    "primary/abs-p1|fabricated entirely in ambient air"
+   ]
+  }
+ ]
+}

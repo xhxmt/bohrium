@@ -1,0 +1,324 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" font-family="sans-serif" font-size="11">
+<rect width="100%%" height="100%%" fill="white"/>
+<text x="233" y="24" font-size="15" text-anchor="middle" fill="#333">primary</text>
+<text x="700" y="24" font-size="15" text-anchor="middle" fill="#333">shared</text>
+<text x="1166" y="24" font-size="15" text-anchor="middle" fill="#333">secondary</text>
+<line x1="387" y1="571" x2="868" y2="450" stroke="#999"/>
+<text x="627" y="511" fill="#777" font-size="9">has_value</text>
+<line x1="387" y1="571" x2="401" y2="450" stroke="#999"/>
+<text x="394" y="511" fill="#777" font-size="9">uses</text>
+<line x1="387" y1="571" x2="868" y2="450" stroke="#999"/>
+<text x="627" y="511" fill="#777" font-size="9">improves</text>
+<line x1="387" y1="571" x2="369" y2="626" stroke="#999"/>
+<text x="378" y="599" fill="#777" font-size="9">compared_with</text>
+<line x1="387" y1="571" x2="216" y2="747" stroke="#999"/>
+<text x="301" y="659" fill="#777" font-size="9">improves</text>
+<line x1="387" y1="571" x2="346" y2="672" stroke="#999"/>
+<text x="366" y="622" fill="#777" font-size="9">measured_by</text>
+<line x1="387" y1="571" x2="285" y2="734" stroke="#999"/>
+<text x="336" y="653" fill="#777" font-size="9">measured_by</text>
+<line x1="387" y1="571" x2="251" y2="747" stroke="#999"/>
+<text x="319" y="659" fill="#777" font-size="9">uses</text>
+<line x1="121" y1="672" x2="860" y2="542" stroke="#999"/>
+<text x="490" y="607" fill="#777" font-size="9">measured_by</text>
+<line x1="121" y1="672" x2="836" y2="626" stroke="#999"/>
+<text x="478" y="649" fill="#777" font-size="9">measured_by</text>
+<line x1="121" y1="672" x2="799" y2="692" stroke="#999"/>
+<text x="460" y="682" fill="#777" font-size="9">measured_by</text>
+<line x1="121" y1="672" x2="752" y2="734" stroke="#999"/>
+<text x="436" y="703" fill="#777" font-size="9">measured_by</text>
+<line x1="97" y1="626" x2="799" y2="692" stroke="#999"/>
+<text x="448" y="659" fill="#777" font-size="9">measured_by</text>
+<line x1="121" y1="672" x2="648" y2="734" stroke="#999"/>
+<text x="385" y="703" fill="#777" font-size="9">has_value</text>
+<line x1="97" y1="626" x2="648" y2="734" stroke="#999"/>
+<text x="373" y="680" fill="#777" font-size="9">has_value</text>
+<line x1="121" y1="672" x2="648" y2="734" stroke="#999"/>
+<text x="385" y="703" fill="#777" font-size="9">improves</text>
+<line x1="401" y1="450" x2="80" y2="571" stroke="#999"/>
+<text x="241" y="511" fill="#777" font-size="9">passivates</text>
+<line x1="121" y1="672" x2="601" y2="692" stroke="#999"/>
+<text x="361" y="682" fill="#777" font-size="9">improves</text>
+<line x1="121" y1="672" x2="540" y2="542" stroke="#999"/>
+<text x="331" y="607" fill="#777" font-size="9">measured_by</text>
+<line x1="121" y1="672" x2="285" y2="734" stroke="#999"/>
+<text x="203" y="703" fill="#777" font-size="9">measured_by</text>
+<line x1="121" y1="672" x2="65" y2="450" stroke="#999"/>
+<text x="93" y="561" fill="#777" font-size="9">has_value</text>
+<line x1="97" y1="626" x2="65" y2="450" stroke="#999"/>
+<text x="81" y="538" fill="#777" font-size="9">has_value</text>
+<line x1="121" y1="672" x2="69" y2="388" stroke="#999"/>
+<text x="95" y="530" fill="#777" font-size="9">improves</text>
+<line x1="387" y1="571" x2="532" y2="450" stroke="#999"/>
+<text x="459" y="511" fill="#777" font-size="9">has_value</text>
+<line x1="387" y1="571" x2="532" y2="450" stroke="#999"/>
+<text x="459" y="511" fill="#777" font-size="9">improves</text>
+<line x1="121" y1="672" x2="80" y2="329" stroke="#999"/>
+<text x="100" y="500" fill="#777" font-size="9">improves</text>
+<line x1="121" y1="672" x2="97" y2="274" stroke="#999"/>
+<text x="109" y="473" fill="#777" font-size="9">improves</text>
+<line x1="121" y1="672" x2="80" y2="571" stroke="#999"/>
+<text x="100" y="622" fill="#777" font-size="9">reduces</text>
+<line x1="387" y1="571" x2="648" y2="166" stroke="#999"/>
+<text x="517" y="369" fill="#777" font-size="9">has_value</text>
+<line x1="387" y1="571" x2="700" y2="151" stroke="#999"/>
+<text x="543" y="361" fill="#777" font-size="9">has_value</text>
+<line x1="369" y1="626" x2="868" y2="450" stroke="#999"/>
+<text x="619" y="538" fill="#777" font-size="9">has_value</text>
+<line x1="387" y1="571" x2="369" y2="626" stroke="#999"/>
+<text x="378" y="599" fill="#777" font-size="9">outperforms</text>
+<line x1="387" y1="571" x2="540" y2="358" stroke="#999"/>
+<text x="464" y="465" fill="#777" font-size="9">uses</text>
+<line x1="387" y1="571" x2="216" y2="153" stroke="#999"/>
+<text x="301" y="362" fill="#777" font-size="9">uses</text>
+<line x1="121" y1="228" x2="181" y2="166" stroke="#999"/>
+<text x="151" y="197" fill="#777" font-size="9">uses</text>
+<line x1="121" y1="228" x2="868" y2="450" stroke="#999"/>
+<text x="494" y="339" fill="#777" font-size="9">has_value</text>
+<line x1="121" y1="228" x2="149" y2="191" stroke="#999"/>
+<text x="135" y="210" fill="#777" font-size="9">outperforms</text>
+<line x1="401" y1="450" x2="799" y2="208" stroke="#999"/>
+<text x="600" y="329" fill="#777" font-size="9">reduces</text>
+<line x1="387" y1="571" x2="752" y2="166" stroke="#999"/>
+<text x="569" y="369" fill="#777" font-size="9">measured_by</text>
+<line x1="387" y1="571" x2="216" y2="747" stroke="#999"/>
+<text x="301" y="659" fill="#777" font-size="9">has_value</text>
+<line x1="369" y1="626" x2="216" y2="747" stroke="#999"/>
+<text x="293" y="686" fill="#777" font-size="9">has_value</text>
+<line x1="387" y1="571" x2="285" y2="166" stroke="#999"/>
+<text x="336" y="369" fill="#777" font-size="9">measured_by</text>
+<line x1="121" y1="672" x2="317" y2="191" stroke="#999"/>
+<text x="219" y="432" fill="#777" font-size="9">measured_by</text>
+<line x1="121" y1="672" x2="369" y2="274" stroke="#999"/>
+<text x="245" y="473" fill="#777" font-size="9">improves</text>
+<line x1="401" y1="450" x2="387" y2="329" stroke="#999" stroke-dasharray="4,3"/>
+<text x="394" y="389" fill="#777" font-size="9">reduces</text>
+<line x1="346" y1="228" x2="216" y2="747" stroke="#999" stroke-dasharray="4,3"/>
+<text x="281" y="488" fill="#777" font-size="9">supports</text>
+<line x1="1281" y1="668" x2="868" y2="450" stroke="#999"/>
+<text x="1075" y="559" fill="#777" font-size="9">has_value</text>
+<line x1="1335" y1="450" x2="868" y2="450" stroke="#999"/>
+<text x="1101" y="450" fill="#777" font-size="9">improves</text>
+<line x1="1281" y1="668" x2="1335" y2="450" stroke="#999"/>
+<text x="1308" y="559" fill="#777" font-size="9">uses</text>
+<line x1="1335" y1="450" x2="1036" y2="638" stroke="#999" stroke-dasharray="4,3"/>
+<text x="1186" y="544" fill="#777" font-size="9">reduces</text>
+<line x1="1310" y1="605" x2="1036" y2="638" stroke="#999"/>
+<text x="1173" y="622" fill="#777" font-size="9">reduces</text>
+<line x1="1335" y1="450" x2="1013" y2="569" stroke="#999"/>
+<text x="1174" y="509" fill="#777" font-size="9">improves</text>
+<line x1="1281" y1="668" x2="1110" y2="731" stroke="#999"/>
+<text x="1196" y="700" fill="#777" font-size="9">has_value</text>
+<line x1="1281" y1="668" x2="1070" y2="694" stroke="#999"/>
+<text x="1176" y="681" fill="#777" font-size="9">evaluated_on</text>
+<line x1="1281" y1="668" x2="1155" y2="748" stroke="#999"/>
+<text x="1218" y="708" fill="#777" font-size="9">uses</text>
+<line x1="1281" y1="668" x2="1201" y2="742" stroke="#999"/>
+<text x="1241" y="705" fill="#777" font-size="9">uses</text>
+<line x1="1000" y1="491" x2="860" y2="542" stroke="#999"/>
+<text x="930" y="516" fill="#777" font-size="9">measured_by</text>
+<line x1="1000" y1="491" x2="836" y2="626" stroke="#999"/>
+<text x="918" y="558" fill="#777" font-size="9">measured_by</text>
+<line x1="1000" y1="491" x2="799" y2="692" stroke="#999"/>
+<text x="899" y="591" fill="#777" font-size="9">measured_by</text>
+<line x1="1000" y1="491" x2="752" y2="734" stroke="#999"/>
+<text x="876" y="612" fill="#777" font-size="9">measured_by</text>
+<line x1="1000" y1="491" x2="700" y2="749" stroke="#999"/>
+<text x="850" y="620" fill="#777" font-size="9">measured_by</text>
+<line x1="1000" y1="491" x2="648" y2="734" stroke="#999"/>
+<text x="824" y="612" fill="#777" font-size="9">has_value</text>
+<line x1="1000" y1="409" x2="648" y2="734" stroke="#999"/>
+<text x="824" y="572" fill="#777" font-size="9">has_value</text>
+<line x1="1000" y1="491" x2="648" y2="734" stroke="#999"/>
+<text x="824" y="612" fill="#777" font-size="9">improves</text>
+<line x1="1000" y1="491" x2="601" y2="692" stroke="#999"/>
+<text x="801" y="591" fill="#777" font-size="9">has_value</text>
+<line x1="1000" y1="491" x2="1070" y2="206" stroke="#999"/>
+<text x="1035" y="348" fill="#777" font-size="9">has_value</text>
+<line x1="1000" y1="491" x2="1013" y2="331" stroke="#999"/>
+<text x="1006" y="411" fill="#777" font-size="9">has_value</text>
+<line x1="1000" y1="491" x2="1036" y2="262" stroke="#999"/>
+<text x="1018" y="376" fill="#777" font-size="9">measured_by</text>
+<line x1="1000" y1="491" x2="564" y2="626" stroke="#999"/>
+<text x="782" y="558" fill="#777" font-size="9">measured_by</text>
+<line x1="1244" y1="715" x2="868" y2="450" stroke="#999"/>
+<text x="1056" y="583" fill="#777" font-size="9">has_value</text>
+<line x1="1281" y1="668" x2="700" y2="151" stroke="#999"/>
+<text x="991" y="410" fill="#777" font-size="9">has_value</text>
+<line x1="1281" y1="668" x2="532" y2="450" stroke="#999"/>
+<text x="907" y="559" fill="#777" font-size="9">has_value</text>
+<line x1="1281" y1="668" x2="648" y2="166" stroke="#999"/>
+<text x="965" y="417" fill="#777" font-size="9">has_value</text>
+<line x1="1281" y1="668" x2="1244" y2="715" stroke="#999"/>
+<text x="1263" y="692" fill="#777" font-size="9">outperforms</text>
+<line x1="1335" y1="450" x2="799" y2="208" stroke="#999"/>
+<text x="1067" y="329" fill="#777" font-size="9">reduces</text>
+<line x1="1335" y1="450" x2="1310" y2="295" stroke="#999"/>
+<text x="1322" y="372" fill="#777" font-size="9">reduces</text>
+<line x1="1281" y1="668" x2="836" y2="274" stroke="#999"/>
+<text x="1059" y="471" fill="#777" font-size="9">measured_by</text>
+<line x1="1281" y1="668" x2="1201" y2="158" stroke="#999"/>
+<text x="1241" y="413" fill="#777" font-size="9">measured_by</text>
+<line x1="1281" y1="668" x2="1244" y2="185" stroke="#999"/>
+<text x="1263" y="427" fill="#777" font-size="9">reduces</text>
+<line x1="1281" y1="668" x2="1281" y2="232" stroke="#999"/>
+<text x="1281" y="450" fill="#777" font-size="9">improves</text>
+<line x1="1335" y1="450" x2="1328" y2="369" stroke="#999"/>
+<text x="1332" y="410" fill="#777" font-size="9">reduces</text>
+<line x1="1244" y1="715" x2="1110" y2="731" stroke="#999"/>
+<text x="1177" y="723" fill="#777" font-size="9">has_value</text>
+<line x1="1281" y1="668" x2="1244" y2="715" stroke="#999"/>
+<text x="1263" y="692" fill="#777" font-size="9">compared_with</text>
+<line x1="1281" y1="668" x2="540" y2="358" stroke="#999"/>
+<text x="911" y="513" fill="#777" font-size="9">uses</text>
+<line x1="1281" y1="668" x2="564" y2="274" stroke="#999"/>
+<text x="923" y="471" fill="#777" font-size="9">uses</text>
+<line x1="1281" y1="668" x2="601" y2="208" stroke="#999"/>
+<text x="941" y="438" fill="#777" font-size="9">uses</text>
+<circle cx="401" cy="450" r="7" fill="#4e79a7"/>
+<text x="410" y="454">1-adamantanethiol</text>
+<circle cx="398" cy="512" r="7" fill="#b07aa1"/>
+<text x="407" y="516">inverted perovskite solar …</text>
+<circle cx="387" cy="571" r="7" fill="#b07aa1"/>
+<text x="396" y="575">ADT-modified inverted devi…</text>
+<circle cx="369" cy="626" r="7" fill="#b07aa1"/>
+<text x="378" y="630">control devices</text>
+<circle cx="346" cy="672" r="7" fill="#f28e2b"/>
+<text x="355" y="676">maximum power point (MPP) …</text>
+<circle cx="317" cy="709" r="7" fill="#f28e2b"/>
+<text x="326" y="713">transient absorption (TA) …</text>
+<circle cx="285" cy="734" r="7" fill="#f28e2b"/>
+<text x="294" y="738">terahertz time-domain spec…</text>
+<circle cx="251" cy="747" r="7" fill="#9c755f"/>
+<text x="260" y="751">ambient air (20–25 °C, 40–…</text>
+<circle cx="216" cy="747" r="7" fill="#e15759"/>
+<text x="225" y="751">400 h of maximum power poi…</text>
+<circle cx="181" cy="734" r="7" fill="#f28e2b"/>
+<text x="190" y="738">atomic force microscopy (A…</text>
+<circle cx="149" cy="709" r="7" fill="#f28e2b"/>
+<text x="158" y="713">water contact angle measur…</text>
+<circle cx="121" cy="672" r="7" fill="#b07aa1"/>
+<text x="130" y="676">ADT-treated film</text>
+<circle cx="97" cy="626" r="7" fill="#b07aa1"/>
+<text x="106" y="630">pristine control</text>
+<circle cx="80" cy="571" r="7" fill="#bab0ab"/>
+<text x="89" y="575">undercoordinated Pb2+ defe…</text>
+<circle cx="69" cy="512" r="7" fill="#f28e2b"/>
+<text x="78" y="516">UV–Vis absorption spectros…</text>
+<circle cx="65" cy="450" r="7" fill="#59a14f"/>
+<text x="74" y="454">absolute photoluminescence…</text>
+<circle cx="69" cy="388" r="7" fill="#59a14f"/>
+<text x="78" y="392">quasi-Fermi level splittin…</text>
+<circle cx="80" cy="329" r="7" fill="#59a14f"/>
+<text x="89" y="333">mobility</text>
+<circle cx="97" cy="274" r="7" fill="#59a14f"/>
+<text x="106" y="278">ground-state bleaching (GSB)</text>
+<circle cx="121" cy="228" r="7" fill="#b07aa1"/>
+<text x="130" y="232">ADT-treated champion device</text>
+<circle cx="149" cy="191" r="7" fill="#b07aa1"/>
+<text x="158" y="195">control device</text>
+<circle cx="181" cy="166" r="7" fill="#4e79a7"/>
+<text x="190" y="170">Spiro-OMeTAD</text>
+<circle cx="216" cy="153" r="7" fill="#4e79a7"/>
+<text x="225" y="157">Me-4PACz</text>
+<circle cx="251" cy="153" r="7" fill="#4e79a7"/>
+<text x="260" y="157">SnO2</text>
+<circle cx="285" cy="166" r="7" fill="#f28e2b"/>
+<text x="294" y="170">current density–voltage (J…</text>
+<circle cx="317" cy="191" r="7" fill="#f28e2b"/>
+<text x="326" y="195">time-correlated single pho…</text>
+<circle cx="346" cy="228" r="7" fill="#e15759"/>
+<text x="355" y="232">dual-action modifier</text>
+<circle cx="369" cy="274" r="7" fill="#59a14f"/>
+<text x="378" y="278">surface hydrophobicity</text>
+<circle cx="387" cy="329" r="7" fill="#bab0ab"/>
+<text x="396" y="333">moisture degradation</text>
+<circle cx="398" cy="388" r="7" fill="#4e79a7"/>
+<text x="407" y="392">Cs0.05(FA0.98MA0.02)0.95Pb…</text>
+<circle cx="868" cy="450" r="7" fill="#59a14f"/>
+<text x="877" y="454">power conversion efficiency</text>
+<circle cx="860" cy="542" r="7" fill="#f28e2b"/>
+<text x="869" y="546">X-ray photoelectron spectr…</text>
+<circle cx="836" cy="626" r="7" fill="#f28e2b"/>
+<text x="845" y="630">ultraviolet photoelectron …</text>
+<circle cx="799" cy="692" r="7" fill="#f28e2b"/>
+<text x="808" y="696">Kelvin probe force microsc…</text>
+<circle cx="752" cy="734" r="7" fill="#f28e2b"/>
+<text x="761" y="738">X-ray diffraction (XRD)</text>
+<circle cx="700" cy="749" r="7" fill="#f28e2b"/>
+<text x="709" y="753">scanning electron microsco…</text>
+<circle cx="648" cy="734" r="7" fill="#59a14f"/>
+<text x="657" y="738">work function</text>
+<circle cx="601" cy="692" r="7" fill="#59a14f"/>
+<text x="610" y="696">valence band maximum (VBM)</text>
+<circle cx="564" cy="626" r="7" fill="#f28e2b"/>
+<text x="573" y="630">photoluminescence (PL/TRPL…</text>
+<circle cx="540" cy="542" r="7" fill="#f28e2b"/>
+<text x="549" y="546">TRPL decay profiles</text>
+<circle cx="532" cy="450" r="7" fill="#59a14f"/>
+<text x="541" y="454">open-circuit voltage (Voc)</text>
+<circle cx="540" cy="358" r="7" fill="#4e79a7"/>
+<text x="549" y="362">PCBM</text>
+<circle cx="564" cy="274" r="7" fill="#4e79a7"/>
+<text x="573" y="278">BCP</text>
+<circle cx="601" cy="208" r="7" fill="#4e79a7"/>
+<text x="610" y="212">ITO</text>
+<circle cx="648" cy="166" r="7" fill="#59a14f"/>
+<text x="657" y="170">fill factor (FF)</text>
+<circle cx="700" cy="151" r="7" fill="#59a14f"/>
+<text x="709" y="155">short-circuit current dens…</text>
+<circle cx="752" cy="166" r="7" fill="#59a14f"/>
+<text x="761" y="170">external quantum efficienc…</text>
+<circle cx="799" cy="208" r="7" fill="#59a14f"/>
+<text x="808" y="212">trap-filled limit voltage …</text>
+<circle cx="836" cy="274" r="7" fill="#f28e2b"/>
+<text x="845" y="278">SCLC analysis</text>
+<circle cx="860" cy="358" r="7" fill="#59a14f"/>
+<text x="869" y="362">contact potential differen…</text>
+<circle cx="1335" cy="450" r="7" fill="#4e79a7"/>
+<text x="1344" y="454">NdCl3</text>
+<circle cx="1328" cy="531" r="7" fill="#4e79a7"/>
+<text x="1337" y="535">Nd3+</text>
+<circle cx="1310" cy="605" r="7" fill="#4e79a7"/>
+<text x="1319" y="609">Cl−</text>
+<circle cx="1281" cy="668" r="7" fill="#b07aa1"/>
+<text x="1290" y="672">NdCl3-modified device</text>
+<circle cx="1244" cy="715" r="7" fill="#b07aa1"/>
+<text x="1253" y="719">control device</text>
+<circle cx="1201" cy="742" r="7" fill="#4e79a7"/>
+<text x="1210" y="746">Cs0.17FA0.83PbI1.8Br1.2</text>
+<circle cx="1155" cy="748" r="7" fill="#4e79a7"/>
+<text x="1164" y="752">PTAA</text>
+<circle cx="1110" cy="731" r="7" fill="#e15759"/>
+<text x="1119" y="735">1680 h of ambient shelf st…</text>
+<circle cx="1070" cy="694" r="7" fill="#9c755f"/>
+<text x="1079" y="698">ambient shelf storage (~25…</text>
+<circle cx="1036" cy="638" r="7" fill="#59a14f"/>
+<text x="1045" y="642">defect density</text>
+<circle cx="1013" cy="569" r="7" fill="#f28e2b"/>
+<text x="1022" y="573">grain growth</text>
+<circle cx="1000" cy="491" r="7" fill="#b07aa1"/>
+<text x="1009" y="495">modified perovskite films</text>
+<circle cx="1000" cy="409" r="7" fill="#b07aa1"/>
+<text x="1009" y="413">control film</text>
+<circle cx="1013" cy="331" r="7" fill="#59a14f"/>
+<text x="1022" y="335">conduction-band minimum (C…</text>
+<circle cx="1036" cy="262" r="7" fill="#f28e2b"/>
+<text x="1045" y="266">EIS</text>
+<circle cx="1070" cy="206" r="7" fill="#59a14f"/>
+<text x="1079" y="210">average grain size</text>
+<circle cx="1110" cy="169" r="7" fill="#f28e2b"/>
+<text x="1119" y="173">transient photovoltage (TPV)</text>
+<circle cx="1155" cy="152" r="7" fill="#f28e2b"/>
+<text x="1164" y="156">transient photocurrent (TPC)</text>
+<circle cx="1201" cy="158" r="7" fill="#59a14f"/>
+<text x="1210" y="162">stabilized power output (S…</text>
+<circle cx="1244" cy="185" r="7" fill="#59a14f"/>
+<text x="1253" y="189">ideality factor (n)</text>
+<circle cx="1281" cy="232" r="7" fill="#59a14f"/>
+<text x="1290" y="236">built-in potential (Vbi)</text>
+<circle cx="1310" cy="295" r="7" fill="#59a14f"/>
+<text x="1319" y="299">trap-state density</text>
+<circle cx="1328" cy="369" r="7" fill="#59a14f"/>
+<text x="1337" y="373">hysteresis</text>
+</svg>

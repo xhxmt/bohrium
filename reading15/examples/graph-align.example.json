@@ -1,0 +1,326 @@
+{
+ "_note": "示例：Agent 写的对齐与查询分片 graph-zz-align.json（示意）",
+ "entities": [
+  {
+   "id": "S1:absorber",
+   "n": "Cs0.05(FA0.98MA0.02)0.95Pb(I0.98Br0.02)3",
+   "t": "Material",
+   "m": [
+    "primary/sec4dot2-molecules-31-03485-p1|Cs0.05(FA0.98MA0.02)0.95Pb(I0.98Br0.02)3"
+   ]
+  }
+ ],
+ "relations": [],
+ "alignment": [
+  {
+   "entities": [
+    "PCE"
+   ],
+   "decision": "merge",
+   "basis": "同一光伏指标定义（AM1.5G 下 power conversion efficiency）；两篇数值各自绑定到各自器件，节点只共享概念"
+  },
+  {
+   "entities": [
+    "VOC"
+   ],
+   "decision": "merge",
+   "basis": "同一指标 open-circuit voltage / VOC，仅大小写不同；数值分别来自 primary 1.165 V 与 secondary 1.172 V"
+  },
+  {
+   "entities": [
+    "JSC"
+   ],
+   "decision": "merge",
+   "basis": "同一指标 short-circuit current density（Jsc/JSC）"
+  },
+  {
+   "entities": [
+    "FF"
+   ],
+   "decision": "merge",
+   "basis": "同一指标 fill factor"
+  },
+  {
+   "entities": [
+    "EQE"
+   ],
+   "decision": "merge",
+   "basis": "同一表征/指标 external quantum efficiency"
+  },
+  {
+   "entities": [
+    "VTFL"
+   ],
+   "decision": "merge",
+   "basis": "同一指标 trap-filled limit voltage，两篇各自用 SCLC 测自己的样品；两篇数值 0.69→0.49 V 与 primary 仅定性下降，不合并数值"
+  },
+  {
+   "entities": [
+    "WF"
+   ],
+   "decision": "merge",
+   "basis": "同一物理量 work function；primary 4.45→4.80 eV、secondary 3.92→4.25 eV，分别属于不同薄膜"
+  },
+  {
+   "entities": [
+    "VBM"
+   ],
+   "decision": "merge",
+   "basis": "同一能带量 valence band maximum；两篇测量对象不同"
+  },
+  {
+   "entities": [
+    "CPD"
+   ],
+   "decision": "merge",
+   "basis": "同一物理量 contact potential difference（KPFM 测得的接触电势差）"
+  },
+  {
+   "entities": [
+    "XPS"
+   ],
+   "decision": "merge",
+   "basis": "同一表征方法名，不是同一次测量"
+  },
+  {
+   "entities": [
+    "UPS"
+   ],
+   "decision": "merge",
+   "basis": "同一表征方法名（He I UPS）"
+  },
+  {
+   "entities": [
+    "KPFM"
+   ],
+   "decision": "merge",
+   "basis": "同一表征方法名"
+  },
+  {
+   "entities": [
+    "XRD"
+   ],
+   "decision": "merge",
+   "basis": "同一表征方法名"
+  },
+  {
+   "entities": [
+    "SEM"
+   ],
+   "decision": "merge",
+   "basis": "同一表征方法名"
+  },
+  {
+   "entities": [
+    "PL"
+   ],
+   "decision": "merge",
+   "basis": "同一表征方法类别（稳态/时间分辨 PL）"
+  },
+  {
+   "entities": [
+    "TRPL"
+   ],
+   "decision": "merge",
+   "basis": "同一表征方法名（时间分辨 PL 衰减）"
+  },
+  {
+   "entities": [
+    "PCBM"
+   ],
+   "decision": "merge",
+   "basis": "同一化合物（电子传输材料），两篇各自采购/使用，不是同一批样品；缩写与全称 [6,6]-phenyl-C61-butyric acid methyl ester 归并"
+  },
+  {
+   "entities": [
+    "BCP"
+   ],
+   "decision": "merge",
+   "basis": "同一化合物 bathocuproine/BCP（界面层材料），不是同一瓶/同一膜"
+  },
+  {
+   "entities": [
+    "ITO"
+   ],
+   "decision": "merge",
+   "basis": "同一电极材料 indium tin oxide；物理基底各自使用"
+  },
+  {
+   "entities": [
+    "MPP"
+   ],
+   "decision": "keep_separate",
+   "why": "primary 的 MPP 追踪（400 h 连续光照）与 secondary 的 shelf storage/SPO（1000 s）不是同一测试协议；仅概念上相关，故 primary 侧的 MPP 节点保留为单篇方法节点，不与 secondary 稳定性测试合并"
+  },
+  {
+   "entities": [
+    "S1:dev_ADT",
+    "S2:dev_ND"
+   ],
+   "decision": "keep_separate",
+   "why": "两篇各自的冠军器件：结构（ITO/Me-4PACz/… 与 ITO/PTAA/…）、吸收层组分与添加剂均不同，不得合并为同一器件"
+  },
+  {
+   "entities": [
+    "S1:control",
+    "S2:control"
+   ],
+   "decision": "keep_separate",
+   "why": "各自的对照器件，属不同论文的不同样品"
+  },
+  {
+   "entities": [
+    "S1:ADTfilm",
+    "S2:modfilm"
+   ],
+   "decision": "keep_separate",
+   "why": "不同薄膜样品：primary 为 ADT 表面修饰膜，secondary 为 NdCl3 掺入前驱液的膜"
+  },
+  {
+   "entities": [
+    "S1:absorber",
+    "S2:absorber"
+   ],
+   "decision": "keep_separate",
+   "why": "吸收层化学组分不同（Cs0.05(FA0.98MA0.02)0.95Pb(I0.98Br0.02)3 vs Cs0.17FA0.83PbI1.8Br1.2，后者为宽带隙），是不同材料而非同一材料别名"
+  },
+  {
+   "entities": [
+    "S1:stab400",
+    "S2:stab1680"
+   ],
+   "decision": "keep_separate",
+   "why": "稳定性结果分别在 400 h 连续 MPP 光照与 1680 h 常温货架存储条件下获得，保留率 95% 与 92.5% 属不同条件，不可合成单一稳定性结论"
+  },
+  {
+   "entities": [
+    "S1:ambientair",
+    "S2:shelfcond"
+   ],
+   "decision": "keep_separate",
+   "why": "条件不同：primary 为成膜/器件制备环境 20–25 °C、40–60% RH；secondary 为存储环境 ~25 °C、~20% RH"
+  },
+  {
+   "entities": [
+    "ADT",
+    "NDCL3"
+   ],
+   "decision": "keep_separate",
+   "why": "两种不同添加剂（笼状硫醇 vs 稀土氯化物），浓度 1 mg/mL 与 0.5 mg/mL，作用机制不同；不得归为同一“添加剂”实体"
+  }
+ ],
+ "queries": [
+  {
+   "id": "Q1",
+   "question": "哪些化合物类添加剂提升了效率指标？各自数值与条件是什么？",
+   "query": {
+    "relation": [
+     "improves"
+    ],
+    "head_type": "Compound"
+   }
+  },
+  {
+   "id": "Q2",
+   "question": "两篇器件记录的效率与光伏指标数值分别是多少（PCE/Voc/Jsc/FF）？",
+   "query": {
+    "relation": [
+     "has_value"
+    ],
+    "tail_type": "Metric"
+   }
+  },
+  {
+   "id": "Q3",
+   "question": "两篇共同涉及的材料、指标或表征方法有哪些（跨篇共享概念）？",
+   "query": {
+    "shared": true
+   }
+  },
+  {
+   "id": "Q4",
+   "question": "第二篇 NdCl3 的稳定性测试条件与结果是什么？",
+   "query": {
+    "entity": "S2:stab1680",
+    "hops": 1,
+    "direction": "in"
+   }
+  },
+  {
+   "id": "Q5",
+   "question": "第一篇 ADT 器件的稳定性测试条件与结果是什么？",
+   "query": {
+    "entity": "S1:stab400",
+    "hops": 1,
+    "direction": "in"
+   }
+  },
+  {
+   "id": "Q6",
+   "question": "两篇共用的电子传输材料 PCBM 如何连到效率指标（跨篇路径）？",
+   "query": {
+    "path": [
+     "PCBM",
+     "PCE"
+    ]
+   }
+  },
+  {
+   "id": "Q7",
+   "question": "ADT 的两跳邻域（它改/降了哪些性质与指标）？",
+   "query": {
+    "entity": "ADT",
+    "hops": 2
+   }
+  },
+  {
+   "id": "Q8",
+   "question": "文中与 stability / 400 h / 1680 h 有关的证据出现在哪里？",
+   "query": {
+    "text": "stability|1680 h|400 h"
+   }
+  },
+  {
+   "id": "Q9",
+   "question": "图中有哪些对比关系（同篇对照器件/薄膜的比较）？",
+   "query": {
+    "relation": [
+     "compared_with"
+    ]
+   }
+  },
+  {
+   "id": "Q10",
+   "question": "跨篇共用的电子传输材料 PCBM 被两篇哪些器件使用（两跳邻域）？",
+   "query": {
+    "entity": "PCBM",
+    "hops": 2
+   }
+  }
+ ],
+ "not_reported": [
+  "两篇均只测试未封装器件（unencapsulated），未报告封装器件的稳定性数据",
+  "未提供原始 J-V/EQE 曲线数据点、Table S1/S2 与补充图表（Figure S1–S15）本身，正文仅引用其数值；本包不含补充材料，因此不推断图中数值",
+  "本包无 PDF 页码；位置一律为组织方 JATS 段落 ID，不声称对应任何 PDF 页面",
+  "secondary 未报告长时间（>1000 s）连续 MPP 光照追踪，只报告 1000 s SPO 与 1680 h 常温存储",
+  "primary 未报告吸收层带隙数值与 Nd 类掺杂对照；secondary 未报告 ADT 类硫醇对照",
+  "两篇之间没有任何共同样品或直接对照实验，因此不存在直接的跨篇实验比较结果",
+  "secondary 仅报告单一 NdCl3 浓度（0.5 mg mL−1），未报告浓度系列；primary 报告 1 mg/mL 与 0.5 mg/mL 两组，但未给出每组器件数的逐条数值",
+  "两篇均未报告封装/湿热（damp-heat）标准协议（如 IEC 61215）的量化条件"
+ ],
+ "uncertainties": [
+  "跨篇合并仅为概念级（指标定义、化合物名、表征方法名）；不表示两篇使用了同一样品、同一器件或同一测试条件",
+  "PCE 23.9%（primary）与 19.87%（secondary）不可直接比较：吸收层带隙与组分不同（后者为宽带隙 >1.65 eV），且器件结构不同（两篇无共同样品，故只记录对齐决定，不建跨篇 compared_with 边）",
+  "primary 的 ADT 作用机理（疏水屏障→水分阻挡→稳定性）在原文中以 may/hypothesize 表述，对应的 reduces 边标为 hypothesis，不是直接测量",
+  "secondary 明确指出 interstitial Nd3+ 限制卤素迁移“not directly measured”，因此该机理只能作为推测保留",
+  "VTFL 与陷阱密度为 secondary 用公式换算（ε=8.0, L=500 nm）得到，公式在本包中被线性化为纯文本，参数按原文抄录，无法独立复算",
+  "primary 摘要/正文报 Voc 由 1.16 V 升至 1.17 V，而光伏章节的冠军值为 1.165 V（对照 1.157 V）；两处均为原文表述，精度不同，未合并为一个数值",
+  "实体覆盖以正文与图题为限；作者贡献、基金等后置部分按 Skill 规则未抽取"
+ ],
+ "conflicts": [
+  "primary 内部数值不一致：正文称 0.5 mg/mL ADT 组“champion PCE was slightly improved to 21.71%, compared with 21.33% for the freshly prepared control”，并称“PCE remained essentially comparable between the two groups”；但同节 1 mg/mL 组的冠军/对照为 23.9%/23.5%。两组绝对值差异达约 2 个百分点，作者未解释批次差异，按原文两处均引用（primary/sec2dot4-molecules-31-03485-p1）",
+  "primary 内部精度差异：摘要与 sec2dot3 报 Voc“increases from 1.16 V to 1.17 V”，sec2dot4 报冠军器件 Voc 1.165 V、对照 1.157 V；数值方向一致但精度与四舍五入不同（primary/abs-p1 vs primary/sec2dot4-molecules-31-03485-p1）",
+  "secondary 内部表述强弱不一致：结论段称 Nd3+“may contribute to hindering ionic migration”，摘要称“Structural analyses suggest…may contribute to restricting their migration”，而 sec3-p14 明确写“The possible restriction of halide-ion migration by interstitial Nd3+, while not directly measured”；作者自述该项未被直接测量，故相关机理解释按推测处理（secondary/abs-p1、secondary/sec3-materials-19-04184-p14）",
+  "跨篇“同名词”冲突（不得合并）：两篇的“control device / control film”是两个不同实验的对照样品，数值（23.5% vs 18.19%，mobility 等）不可互换；已在 alignment 中 keep_separate"
+ ]
+}

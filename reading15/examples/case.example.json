@@ -1,0 +1,48 @@
+{
+ "case_id": "sim-a-psc-two-papers",
+ "task": "围绕“钙钛矿太阳能电池的添加剂/界面修饰策略”，从提供的两篇论文构建一个知识图谱：实体类型至少包括材料/化合物、方法或工艺、器件、指标、结果；关系类型包括使用、改善/降低、测量、比较、优于。每个节点与边附 source_id、paragraph_id 与原文短引，标注证据强度（直接/推测）。给出至少 3 个实际执行的查询（例如：哪些添加剂提升了 PCE、各自数值与条件；两篇共同涉及的材料或表征方法；稳定性测试条件与结果），并记录跨篇合并依据与不得合并的对象。",
+ "materials": [
+  {
+   "kind": "manifest",
+   "path": "/input/corpus-manifest.json"
+  },
+  {
+   "kind": "index",
+   "path": "/input/material.json"
+  },
+  {
+   "kind": "paper",
+   "path": "/input/primary-material.json"
+  },
+  {
+   "kind": "paper",
+   "path": "/input/secondary-material.json"
+  },
+  {
+   "kind": "publisher-xml",
+   "path": "/input/secondary-publisher.xml"
+  }
+ ],
+ "output_contract": {
+  "fields": [
+   "case_id",
+   "status",
+   "nodes",
+   "edges",
+   "queries",
+   "alignment",
+   "conflicts",
+   "sources",
+   "uncertainties"
+  ],
+  "files": [
+   "kg_nodes.csv",
+   "kg_edges.csv"
+  ]
+ },
+ "constraints": {
+  "output_dir": "/app/output",
+  "result_file": "/app/output/result.json"
+ },
+ "_note": "示例输入（本地模拟案例，示意），不是平台正式案例；材料为两篇 CC BY 4.0 开放获取论文"
+}
