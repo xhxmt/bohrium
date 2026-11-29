@@ -63,15 +63,25 @@ python3 标准库即可运行。有 PyMuPDF（推荐）、pdfplumber、poppler-u
 
 ### 0. Agent 端到端对照：基础 Agent vs 加载本 Skill（`bench/agent_sim/`）
 
-`bench/agent_sim/` 按题面复现运行约定：Skill 只读挂载，输入为 `/input/case.json` + `task.md`，预算 64 次请求 / 900 s / 16384 token，容器断网，模型 deepseek-flash。3 个模拟案例使用 arXiv 公开论文，题型和契约字段名各不相同（完整笔记 / 一页纸笔记 / 卡片 + 可检索知识点）。检查项是我们从原文核对出的关键数值、条目数量、章节覆盖和锚点，不是平台白板。
+`bench/agent_sim/` 按题面复现运行约定：Skill 只读挂载，输入为 `/input/case.json` + `task.md`，预算 64 次请求 / 900 s / 16384 token，容器断网。3 个模拟案例使用 arXiv 公开论文，题型和契约字段名各不相同：sim-a 完整笔记、sim-b 一页纸笔记（要求三条主要结果、两条局限、一条延伸）、sim-c 卡片加可检索知识点。检查项是我们从原文核对出的关键数值、条目数量、章节覆盖和锚点数量，不是平台白板。
 
-| 版本 | 运行 | 内容检查 | 平均请求数 | 平均用时 |
-|---|---|---|---|---|
-| 初版 | 3 个案例 × 1 次 | 28/28 | 41.7 | 234 s |
-| 当前版（SKILL.md 规定不读源码、无 CHECK 即收尾） | sim-a、sim-b 各 2 次 | 36/36 | 21.3 | 169 s |
+**对照（2026-11-29，deepseek-v4.1-flash，同一案例、同一预算，每种条件 2 次）**
 
-当前版 4 次运行的最终 build 都是 0 个 CHECK：锚点 106–205 个全部核验，sim-b 的数值 169/169 在锚点原文中找到；一次运行还发现原文 EN-FR BLEU 在正文（41.0）和表 2（41.8）之间不一致，并记入 uncertainties。逐次明细和 trace 分析见 `bench/agent_sim/RESULTS.md`。
-**base 对照（不加载 Skill）这一轮因 API 余额不足中断，没有有效数据，这里不报告 base 的数字**；平台会在固定案例上自行对照。复现命令：`DEEPSEEK_API_KEY=... bench/agent_sim/run_matrix.sh deepseek-flash 3 6 skill base`。
+| 案例 | 条件 | 内容检查 | 平均请求数 | 平均用时 | 首次写出 result.json | 用满 64 次请求 |
+|---|---|---|---|---|---|---|
+| sim-a 完整笔记 | base | 94% | 59.0 | 653 s | 约 430 s | 1/2 |
+| | **skill** | **100%** | **18.5** | **182 s** | **约 12 s** | 0/2 |
+| sim-b 一页纸笔记 | base | 94% | 64.0 | 886 s | 190–612 s | 2/2 |
+| | **skill** | **100%** | **33.5** | **328 s** | **约 15 s** | 0/2 |
+| sim-c 卡片加知识点 | base | 100% | 61.5 | 763 s | 530–650 s | 1/2 |
+| | **skill** | **100%** | **34.0** | **338 s** | **约 11 s** | 0/2 |
+
+结论：
+- **质量**：base 漏掉的检查项都是锚点数量不够，也就是笔记没有指回原文段落；skill 的每条笔记都带核验过的锚点（每次运行 100–200 个）。
+- **效率**：skill 平均请求数减少 45%–69%，用时缩短 56%–72%，6 次运行都没有用满预算；base 的 6 次里有 4 次用满了 64 次请求，sim-b 的两次接近 900 s 上限。
+- **稳健性**：skill 约 12 s 就写出合规的草稿 result.json，base 要 190–650 s，中途被打断时 base 手里没有可交付的结果。
+
+逐次明细、trace 分析和早期版本的数据见 `bench/agent_sim/RESULTS.md`。复现命令：`DEEPSEEK_API_KEY=... DEEPSEEK_BASE_URL=... bench/agent_sim/run_matrix.sh deepseek-v4.1-flash 2 6 skill base`。
 
 ### 1. 笔记层自检（`bench/make_notes_cases.py` + `bench/notes_selftest.py`）
 用 xelatex 生成两篇标准答案已知的论文：中文双栏材料学论文（摘要无编号，含"中文全称（ABBR）"缩写、表格和作者自述的局限），以及英文双栏 GNN 论文（References 之后有附录）。检查内容：
