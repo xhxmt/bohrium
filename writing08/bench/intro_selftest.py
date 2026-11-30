@@ -109,6 +109,33 @@ def main():
     ids = list(st3["cards"]["w1"]["ev"])
     t("Chinese JSON fields get distinct evidence ids", "w1#fin1" in ids and "w1#lim1" in ids, ids)
     t("language from case.json, not task.md", st3["lang"] == "en")
+    # v3: a single '# 引言' title over '## n ...' parts; contract files; target language; figure numbers; empty library; preview
+    zgood = good.replace("## Introduction", "# Introduction\n\n## 1 Background").replace("## Related Work", "## 2 Related Work").replace("## Research Gap", "## 3 Research Gap").replace("## Contributions", "## 4 Contributions")
+    b = write(base, zgood, {"groups": [{"name": "efficient attention", "dimension": "approach", "works": ["a2020", "b2021"]}], "not_cited": {"c2019": "title only"}})
+    em = [json.loads(x) for x in open(os.path.join(base, "out", "evidence_map.jsonl"))]
+    t("gap part found under a single H1 title", any(e["section"] == "gap" for e in em) and "part 'gap' missing" not in b, b[-600:])
+    t("rendered PDF + PNG preview", os.path.exists(os.path.join(base, "out", "introduction.pdf")) and any(f.startswith("introduction_preview") for f in os.listdir(os.path.join(base, "out"))), os.listdir(os.path.join(base, "out")))
+    b = write(base, good.replace("- We reach 41.3 ROUGE-L on arXiv {{O1#s2}}.", "- Table 3 shows 41.3 ROUGE-L on arXiv {{O1#s2}}, compared with Window Attention [@a2020] {{a2020#a1}}."),
+              {"groups": [{"name": "efficient attention", "dimension": "approach", "works": ["a2020", "b2021"]}], "not_cited": {"c2019": "title only"}})
+    t("table number and own number in a contribution are not CHECKed", "CHECK" not in b, b[-800:])
+    d4 = os.path.join(root, "k", "in")
+    os.makedirs(d4)
+    open(os.path.join(d4, "related.bib"), "w").write(BIB)
+    open(os.path.join(d4, "method.md"), "w").write(OWN)
+    json.dump({"case_id": "k", "task": "请用英文撰写论文引言，包括研究背景、相关工作、研究空白和贡献。" + "材料见输入目录。" * 3,
+               "output_contract": {"fields": ["case_id", "status", "introduction"], "files": ["contribution_map.json", "evidence_map.jsonl"]}},
+              open(os.path.join(d4, "case.json"), "w"), ensure_ascii=False)
+    base4 = os.path.join(root, "k")
+    run(base4, "load", "--input", d4, "--case", os.path.join(d4, "case.json"), "--task-md", "/x")
+    st4 = json.load(open(os.path.join(base4, "work", "intro", "state.json")))
+    t("explicit 'write in English' in a Chinese task -> en / IEEE", st4["lang"] == "en" and st4["style"] == "ieee", (st4["lang"], st4["style"]))
+    write(base4, good, {"groups": [{"name": "efficient attention", "dimension": "approach", "works": ["a2020", "b2021"]}], "not_cited": {"c2019": "title only"}})
+    cm = json.load(open(os.path.join(base4, "out", "contribution_map.json")))
+    t("contract file contribution_map.json not overwritten by the evidence map", not (isinstance(cm, list) and cm and "sentence" in cm[0]), str(cm)[:200])
+    base5, _ = mk(root, "e", {"method.md": OWN}, "Write the Introduction with related work and citations. IEEE.")
+    write(base5, "## Introduction\n\nLong inputs are costly {{JUDGE}}.\n\n## Contributions\n\n- We reach 41.3 ROUGE-L {{O1#s2}}.\n")
+    r5 = json.load(open(os.path.join(base5, "out", "result.json")))
+    t("empty library -> partial", r5["status"] == "partial", r5["status"])
     # PDF-only related work is not taken as own material
     have_pdf = shutil.which("pdftotext") is not None
     print("\n%d/%d passed (%s)" % (sum(RES), len(RES), root))

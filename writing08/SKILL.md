@@ -1,6 +1,6 @@
 ---
 name: intro-related-work-grounded
-description: Write the Introduction and Related Work of a paper (background, related work grouped by problem/method, research gap, contributions) grounded in evidence - every statement about a cited work is anchored to a sentence from that work's evidence card (abstract, full text, reading notes), every number about others must occur in the cited evidence, every contribution and number about the paper itself must come from its own materials (method notes, results tables, drafts), and only works from the given library can be cited. Builds evidence cards from BibTeX/RIS/EndNote/CNKI/CSL-JSON or JSON paper lists plus PDFs and notes; flags claims without evidence, numbers not in the source, a gap not derived from cited limitations, paper-by-paper listing, boilerplate background, missing parts; renders citations in GB/T 7714, APA, IEEE or Vancouver; exports the section (Markdown, Word, optional LaTeX + .bib), reference list, sentence-level evidence map, related-work comparison matrix, contribution map and result.json. Use for introduction, related work, literature review sections, research gap and contribution statements.
+description: Write the Introduction and Related Work of a paper (background, related work grouped by problem/method, research gap, contributions) grounded in evidence - every statement about a cited work is anchored to a sentence from that work's evidence card (abstract, full text, reading notes), every number about others must occur in the cited evidence, every contribution and number about the paper itself must come from its own materials (method notes, results tables, drafts), and only works from the given library can be cited. Builds evidence cards from BibTeX/RIS/EndNote/CNKI/CSL-JSON or JSON paper lists plus PDFs and notes; flags claims without evidence, numbers not in the source, a gap not derived from cited limitations, paper-by-paper listing, boilerplate background, missing parts; renders citations in GB/T 7714, APA, IEEE or Vancouver; exports the section (Markdown, Word, optional LaTeX + .bib), reference list, sentence-level evidence map, related-work comparison matrix, contribution map and result.json. Use for introduction, related work, literature review sections, research gap and contribution statements, and for checking citations and contributions of an existing draft. 中文触发：写引言、整理/改写相关工作、文献综述段落、研究空白、贡献表述、给草稿补引用、核对引用与贡献。
 ---
 
 # 引言与相关工作：立得住、分得清、说得实、对得上（intro-related-work-grounded）
@@ -9,10 +9,10 @@ description: Write the Introduction and Related Work of a paper (background, rel
 
 脚本 `/skills/weekly-skill/scripts/introkit.py`（Skill 装在别处时把 `/skills/weekly-skill` 换成本文件所在目录），只需 python3。
 
-## 工作流程（目标 8–14 轮）
+## 工作流程（目标 14–22 轮；第 15 轮前完成第一次 build）
 
 **第 1 步：读入（只做一次；重新 load 会改变证据编号）**
-先完整阅读 `/input/case.json`（任务、约束、受众与格式、`output_contract` 的全部字段和文件）；`/input/task.md` 是面向参赛者的总题面，不是本案例的任务。load 也会打印完整的案例任务和契约字段。
+先完整阅读 `/input/case.json`（任务、约束、受众与格式、`output_contract` 的全部字段和文件）。`/input/task.md` 通常是面向参赛者的总题面；如果它写的是本案例的具体要求（受众、期刊、字数、语言等），load 会把它并入任务一起打印，照做。load 也会打印契约字段、目标语言和引用格式。
 ```bash
 K="python3 /skills/weekly-skill/scripts/introkit.py"
 $K load
@@ -21,21 +21,27 @@ $K load
 
 **第 2 步：看证据**
 ```bash
-$K read --cards                 # 全部证据卡（--cards key1,key2 只看几篇）
+$K read --cards                 # 全部证据卡；文献多于 10 篇时按主题分批：--cards key1,key2,key3
 $K read --own                   # 本文材料的句子
 $K read --find "sliding window" # 在证据中检索
 ```
 
-**第 3 步：写 `/app/work/intro/intro.md`**（四个部分用标题分开：背景/Introduction、相关工作/Related Work、研究空白/Research Gap、贡献/Contributions；也可分成 intro-1.md、intro-2.md）
-- 引用写 `[@key]` 或 `[@k1; @k2]`（LaTeX 稿可写 `\cite{k1,k2}`），**只能引用证据卡中的文献**；build 按目标格式编号或生成著者-年份。
-- **每个关于他人工作的论断后面写证据编号** `{{key#a2}}`（可写多个）；你自己的评价或综合判断写 `{{JUDGE}}`。证据编号不会出现在成稿中。
+**第 3 步：先写 `/app/work/intro/plan.json`（必需，见下方模板）**：定引用格式、相关工作分组与比较维度、比较矩阵、不引用的文献及理由、契约字段映射。先定分组再写正文，矩阵和正文才对得上。
+
+**第 4 步：写 `/app/work/intro/intro.md`**（一个文件；超过 3000 字才分成 intro-1.md、intro-2.md）
+- **结构跟着任务走**：写完整引言时用论文里的标题区分四个部分（如 `## 1 研究背景`、`## 2 相关工作`、`## 3 研究空白与本文工作`、`## 4 主要贡献`，英文 `## 1 Introduction` / `## 2 Related Work` / `## 3 Research Gap` / `## 4 Contributions`；顶上可以有一个 `# 引言` 总标题）；任务只要相关工作或只改写草稿时，只写要求的部分，不补其他部分。
+- 引用写 `[@key]` 或 `[@k1; @k2]`（LaTeX 稿可写 `\cite{k1,k2}`），**只能引用证据卡中的文献**；build 按目标格式编号或生成著者-年份。同一句里同一篇文献只引一次（放在句末）。
+- **每个关于他人工作的论断后面写证据编号** `{{key#a2}}`（可写多个）；你自己的评价或综合判断写 `{{JUDGE}}`。证据编号不会出现在成稿中。完整写法示例：
+  `Longformer 以滑动窗口加少量全局 token 实现线性复杂度[@beltagy2020longformer]{{beltagy2020longformer#a2}}，但全局 token 需按任务指定[@beltagy2020longformer]{{beltagy2020longformer#lim1}}。` 这里第二个 `[@…]` 可省略，证据编号不能省略。
+- **只有题名、没有摘要或笔记的文献**：不要转述它的方法或结论，也不要用 `{{JUDGE}}` 把它归入某条技术路线；任务要求覆盖时只作为"另见"并列引用，否则写进 plan.json 的 `not_cited` 并说明原因。
+- **写成可以直接放进论文的文字**：背景只交代领域脉络、具体问题和技术约束，单篇文献的细节放在相关工作里比较；研究空白从相关工作的局限收束，不要把前文逐句再说一遍；不要写"可以得到三个缺口而不是笼统判断""下面将论证"之类的元话语；适用范围用一句话放在贡献之后，不单独列成一条贡献。
 - 关于他人工作的数字必须出现在该文献的证据里；关于本文的数字和贡献写本文证据 `{{O2#s3}}`，数字必须出现在本文材料里。
 - 相关工作按**问题、方法路线或技术选择分组**，在同一维度上比较（每组至少两篇，指出取舍和适用条件），不要逐篇罗列摘要；分组写进 plan.json 的 `groups`。
 - 研究空白必须由已引工作的**局限**推出：在空白句后引用这些工作并给出类型为 limitation 的证据编号。
 - 贡献逐条写，每条对应本文的方法或结果证据，不夸大适用范围（结果只在哪个数据集/条件下成立就写哪个）。
 - 背景写具体的研究问题和技术约束，不写"近年来受到广泛关注""具有重要意义"之类的空话。
 
-**第 4 步（建议）：`/app/work/intro/plan.json`**
+**plan.json 模板**
 ```json
 {"style": "ieee",
  "groups": [{"name": "Fixed sparse patterns", "dimension": "attention pattern", "works": ["beltagy2020longformer", "zaheer2020bigbird"], "basis": "pattern fixed before seeing the input"}],
@@ -44,19 +50,20 @@ $K read --find "sliding window" # 在证据中检索
 ```
 `style`：`gbt7714-numeric`、`gbt7714-authoryear`、`apa7`、`ieee`、`vancouver`（任务没说时中文用 GB/T 顺序编码，英文用 IEEE）。
 
-**第 5 步：生成并检查**
+**第 5 步：生成并检查**（`build` 可以反复运行，每次都会重写全部输出）
 ```bash
 $K build
 ```
 - `CHECK`（必须修）：引用了文献库之外的 key、未知证据编号、**关于他人工作的数字不在其证据中**、**本文的数字不在本文材料中**、没有 intro.md。
 - `REVIEW`（逐条处理）：论断没有证据编号、证据编号属于没有被引用的文献、研究空白没有对应已引工作的局限、贡献没有本文证据、相关工作逐篇罗列、没有分组、分组内不足两篇或分组中的文献未在正文引用、空话式背景、缺少某个部分、文献库中有未引用的工作（引用或在 `not_cited` 说明）、参考文献缺必需字段。
-- **build 没有 CHECK 就收尾**（最多修 2 轮）；不要阅读脚本源码。
+- **收尾条件**：没有 CHECK；能修的 REVIEW 都已修掉（只留真实的材料缺口，如参考文献缺页码）；通读一遍 `/app/output/introduction.md`，删掉跨部分重复和元话语；build 输出没有 `NOT MAPPED` 的契约字段（有就在 plan.json `fields` 里给值），`introduction.pdf` 和 `_preview-1.png` 已生成。CHECK/REVIEW 一般 1–3 轮修完。
+- 不要通读脚本源码；build 报错时只看报错行，用 plan.json 覆盖。
 
 ## 输出（`/app/output/`）
-`introduction.md` / `.docx`（任务提到 LaTeX 时另有 `.tex` 与 `references.bib`）、`references_<style>.txt`、`evidence_map.jsonl`（每句：所在部分、引用、证据原句与来源、问题）、`related_work_matrix.csv`（文献 × 比较维度 + 用到的证据）、`contribution_map.json`（贡献 → 本文证据）、`quality.json`、`result.json`（全部 output_contract 字段；字段名对不上时用 plan.json 的 `"fields"`）。
+`introduction.md` / `.docx` / `.pdf` + `introduction_preview-1.png`（渲染预览；任务提到 LaTeX 时另有 `.tex` 与 `references.bib`）、`verification.md`（逐句核对表、空白与贡献推导）、`references_<style>.txt`、`evidence_map.jsonl`（每句：所在部分、引用、证据原句与来源、问题）、`related_work_matrix.csv`（文献 × 比较维度 + 用到的证据）、`contribution_map.json`（贡献 → 本文证据）、`quality.json`、`result.json`（全部 output_contract 字段；字段名对不上时用 plan.json 的 `"fields"`）。
 
 ## 异常
-没有相关文献库：只能写不含引用的背景与贡献，status 为 partial。文献只有题名：可以引用，但不要转述其具体结论，在 uncertainties 中说明。全文无文本层：只用摘要。本文结果缺失：贡献中不写数字，在正文写"[待作者补充：…]"并列入 uncertainties。预算：64 次调用、900 秒、单次 16384 token（含思考）；按部分分文件写，用到约 35 轮还没 build 时先 build 交付 partial。
+没有相关文献库：只能写不含引用的背景与贡献，build 自动给 partial 并写明文献库为空。文献只有题名：见第 4 步，不转述、不归类，在 uncertainties 中说明。PDF 无文本层且没有摘要：不转述该文献，记为材料缺口。本文结果缺失：贡献中不写数字，在正文写"[待作者补充：…]"并列入 uncertainties。任务要求的期刊格式不在 5 种内置格式中：用最接近的格式并在 uncertainties 中写明。材料之间冲突（如两处数字不同）：不选边，正文写"[待作者确认：…]"并列入 uncertainties。预算：64 次调用、900 秒、单次 16384 token（含思考）；第 15 轮前先 build 一次留下可交付结果，超过 30 轮或 600 秒就停止修改、以当前 build 交付。
 
 ## 最终回复
 3–6 行：status，四个部分与分组，引用文献数与有证据的论断数，研究空白依据，贡献与本文证据，待确认项，输出位置。

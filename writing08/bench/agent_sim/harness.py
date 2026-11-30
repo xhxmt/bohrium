@@ -14,7 +14,7 @@ Usage:
 import argparse, json, os, re, shutil, subprocess, sys, time, urllib.error, urllib.request
 
 API_URL = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com") + "/chat/completions"
-IMAGE = os.environ.get("SIM_IMAGE", "reading01-sim:latest")
+IMAGE = os.environ.get("SIM_IMAGE", "writing08-sim:latest")
 MAX_TOOL_OUTPUT = 30000
 
 TOOLS = [
@@ -71,7 +71,7 @@ def parse_frontmatter(text):
 
 class Container:
     def __init__(self, case_dir, skill_dir, run_dir, network):
-        self.name = f"r15sim-{os.getpid()}-{int(time.time())}"
+        self.name = f"w08sim-{os.getpid()}-{int(time.time())}"
         os.makedirs(os.path.join(run_dir, "output"), exist_ok=True)
         os.makedirs(os.path.join(run_dir, "work"), exist_ok=True)
         cmd = ["docker", "run", "-d", "--rm", "--name", self.name,

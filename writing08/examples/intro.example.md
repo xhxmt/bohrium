@@ -14,6 +14,6 @@ Existing sparse patterns are either fixed in advance or require task-specific gl
 
 ## 4 Contributions
 
-- We propose CABS, which selects key blocks per query block so that the sparsity pattern adapts to the input {{O1#s1}}.
-- CABS needs no task-specific global tokens and no fixed maximum length {{O1#s3}}.
+- We propose CABS, which selects key blocks per query block so that the sparsity pattern adapts to the input {{O1#s2}}.
+- CABS needs no task-specific global tokens and no fixed maximum length {{O1#s4}}.
 - On arXiv summarisation CABS reaches 41.3 ROUGE-L with 15.2 GB of memory, compared with 40.6 and 18.9 GB for BigBird {{O2#s2}} {{O2#s5}} {{O2#s3}} {{O2#s6}}.

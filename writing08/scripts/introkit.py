@@ -77,6 +77,18 @@ def jload(p, default=None):
 
 
 def sents(text):
+    if text and re.search(r"^\s*#{1,6}\s", text, re.M):  # Markdown headings are their own units, not glued to the next sentence
+        out, buf = [], []
+        for line in text.split("\n"):
+            hm = re.match(r"^\s*#{1,6}\s+(.*)", line)
+            if hm:
+                out += sents("\n".join(buf))
+                buf = []
+                if hm.group(1).strip():
+                    out.append(hm.group(1).strip())
+            else:
+                buf.append(re.sub(r"^\s*(?:[-*+]|\d+[.)])\s+", "", line))
+        return out + sents("\n".join(buf))
     text = re.sub(r"\s+", " ", text or "").strip()
     if not text:
         return []
@@ -160,10 +172,42 @@ def classify_inputs(inp, case_path):
     return lib, pdfs, own, notes
 
 
+def target_lang(task):
+    """Language of the text to write: an explicit instruction ('用英文撰写', 'in Chinese') wins over the language of the task text."""
+    t = task or ""
+    en = re.search(r"(?:用|以|使用|写成|撰写|输出|语言[:：为]?\s*)\s*(?:英文|英语)|(?:英文|英语)(?:撰写|写作|稿|引言|论文|版本)|in English|English (?:introduction|text|manuscript|version)|language\W{0,3}(?:en|english)\b", t, re.I)
+    zh = re.search(r"(?:用|以|使用|写成|撰写|输出|语言[:：为]?\s*)\s*(?:中文|汉语)|(?:中文)(?:撰写|写作|稿|引言|论文|版本)|[（(]中文[)）]|in Chinese|Chinese (?:introduction|text|manuscript|version)|language\W{0,3}(?:zh|chinese)\b", t, re.I)
+    if en and not zh:
+        return "en"
+    if zh and not en:
+        return "zh"
+    return "zh" if len(CJK.findall(t)) > 20 else "en"
+
+
+def target_style(task, lang):
+    """Citation style from the task; a bare 'numeric' / 'author-year' follows the target language (IEEE / APA for English)."""
+    t = task or ""
+    sty = S.guess_style(t)
+    if sty == "gbt7714-numeric" and re.search(r"numeric (?:result|value|data)", t, re.I) and not re.search(r"gb\s*/?\s*t|国标|顺序编码|numbered|numeric (?:citation|style|reference)", t, re.I):
+        sty = None
+    if sty and sty.startswith("gbt7714") and lang == "en" and not re.search(r"gb\s*/?\s*t\s*7714|国标|gb7714|顺序编码|著者.?出版年", t, re.I):
+        sty = "ieee" if sty.endswith("numeric") else "apa7"
+    if not sty and re.search(r"author.?year|著者.?出版年|作者.?年|harvard", t, re.I):
+        sty = "gbt7714-authoryear" if lang == "zh" else "apa7"
+    return sty or ("gbt7714-numeric" if lang == "zh" else "ieee")
+
+
 def cmd_load(a):
     case_path = a.case if os.path.isfile(a.case) else None
     case = C.load_case(case_path)[0] if case_path else {}
     task = C.case_task(case) if case_path else ""
+    _tm = getattr(a, "task_md", None) or os.path.join(a.input, "task.md")
+    task_md_extra = ""
+    if os.path.isfile(_tm):  # a case-specific task.md (not the generic topic statement for Skill authors) is part of the task
+        _md = open(_tm, encoding="utf-8", errors="replace").read()
+        if _md.strip() and not C.GENERIC_TASK_MD_RE.search(_md):
+            task_md_extra = _md[:6000]
+            task = (task + "\n" + task_md_extra).strip()
     lib_files, pdfs, own_files, note_files = classify_inputs(a.input, case_path)
     problems, recs, extras = [], [], {}
     for p in lib_files:
@@ -293,11 +337,11 @@ def cmd_load(a):
           "own_files": [os.path.relpath(p, a.input) for p in own_files],
           "drafts": [{"file": os.path.relpath(p, a.input), "text": doc_text(p)} for p in drafts], "library_files": [os.path.relpath(p, a.input) for p in lib_files],
           "dedup": [x for x in log if x["decision"] == "merge"], "dedup_reviews": reviews,
-          "style": S.guess_style(task) or ("gbt7714-numeric" if CJK.search(task or "") else "ieee"),
-          "lang": "zh" if len(CJK.findall(task or "")) > 20 else "en"}
+          "lang": target_lang(task)}
+    st["style"] = target_style(task, st["lang"])
     jdump(st, os.path.join(wd(), "state.json"))
     print("CASE: %s" % (C.case_id(case, case_path) if case_path else "?"))
-    print("TASK (from case.json, in full; /input/task.md is the general topic statement):\n" + ((task or "")[:4000]))
+    print(("TASK (case.json + case-specific task.md):\n" if task_md_extra else "TASK (from case.json, in full; /input/task.md is the general topic statement):\n") + ((task or "")[:4000]))
     print("OUTPUT CONTRACT:\n" + "\n".join(C.contract_summary(C.find_contract(case)[0] if case else None)))
     for p in problems:
         print(p)
@@ -440,6 +484,8 @@ def cmd_build(a):
     part_seen = Counter()
     levels = [len(m.group(1)) for m in re.finditer(r"^(#{1,4})\s", src, re.M)]
     top = min(levels) if levels else 1
+    if levels.count(top) == 1 and any(l > top for l in levels):  # '# 引言' title over '## 3 研究空白' parts
+        top = min(l for l in levels if l > top)
     for bi, blk in enumerate(blocks):
         hm = re.match(r"^(#{1,4})\s+(.*)", blk.strip())
         if hm:
@@ -458,7 +504,7 @@ def cmd_build(a):
             for m in CITE_MD.finditer(s):
                 keys += cite_keys(m)
             anchors = [m.group(1) for m in ANCHOR.finditer(s)]
-            plain = ANCHOR.sub("", CITE_MD.sub("", s)).strip()
+            plain = re.sub(r"\s+([.,;:!?，。；：！？）)])", r"\1", re.sub(r"[ \t]{2,}", " ", ANCHOR.sub("", CITE_MD.sub("", s)))).strip()
             bad = [k for k in keys if k not in alias]
             for k in bad:
                 checks.append("CHECK unknown citation key '%s' in: \"%s\" (only library works can be cited)" % (k, plain[:90]))
@@ -486,15 +532,17 @@ def cmd_build(a):
                 if ev[x]["work"] not in works:
                     row["issues"].append("evidence %s belongs to %s, not cited here" % (x, ev[x]["work"]))
                     reviews.append("REVIEW evidence {{%s}} is from %s, which this sentence does not cite: \"%s\"" % (x, ev[x]["work"], plain[:80]))
-            nums = [t for t in NUM.findall(plain) if not re.fullmatch(r"(19|20)\d\d", t) and not re.fullmatch(r"[0-3]", re.sub(r"[,%\s]", "", t))]
-            if nums and works and OWN.search(plain):  # comparison of this paper with cited work: either source may hold the number
+            _np = re.sub(r"(?:Table|Tab\.|Figure|Fig\.|Section|Sec\.|Eq\.|Equation|Appendix|图|表|式|第)\s*\(?\d+(?:\.\d+)?\)?|(?<=[A-Za-z]-)\d+|\b[A-Z][A-Za-z]*\d+[A-Za-z\d]*\b", " ", plain)
+            nums = [t for t in NUM.findall(_np) if not re.fullmatch(r"(19|20)\d\d", t) and not re.fullmatch(r"[0-3]", re.sub(r"[,%\s]", "", t))]
+            _own = bool(OWN.search(plain) or own_anch or section == "contributions")
+            if nums and works and _own:  # comparison of this paper with cited work: either source may hold the number
                 pool = " ".join(v["text"] for k, v in ev.items() if v["work"] in works or (v["work"] == "OWN" and v["kind"] != "draft"))
                 for t in [t for t in nums if not num_in(t, pool)]:
                     checks.append("CHECK number %s is neither in the cited evidence nor in the paper's own materials: \"%s\"" % (t, plain[:100]))
                     row["issues"].append("number %s without source" % t)
             elif nums:
-                if works and not OWN.search(plain):
-                    pool = " ".join(v["text"] for k, v in ev.items() if v["work"] in works) + " " + " ".join(json.dumps(cards[w]["record"], ensure_ascii=False) for w in works)
+                if works and not _own:
+                    pool = " ".join(v["text"] for k, v in ev.items() if v["work"] in works) + " " + " ".join(json.dumps({k2: v2 for k2, v2 in cards[w]["record"].items() if k2 in ("title", "year", "container", "note")}, ensure_ascii=False) for w in works)
                     miss = [t for t in nums if not num_in(t, pool)]
                     for t in miss:
                         checks.append("CHECK number %s is not in the evidence of %s: \"%s\"" % (t, ", ".join(works), plain[:100]))
@@ -587,6 +635,12 @@ def cmd_build(a):
     bl = M.md_to_blocks(md_full)
     M.write_min_docx(os.path.join(OUT, name + ".docx"), bl)
     out_files["docx"] = os.path.join(OUT, name + ".docx")
+    _pdf = M.write_preview_pdf(os.path.join(OUT, name + ".pdf"), bl, out_files["docx"])
+    if _pdf:
+        out_files["pdf"] = _pdf
+        _png = C.png_preview(_pdf, OUT)
+        if _png:
+            out_files["preview_png"] = _png[0]
     if plan.get("latex") or re.search(r"latex|\.tex|overleaf", st.get("task") or "", re.I):
         tex = CITE_MD.sub(lambda m: render_cite(m, tex=True), body)
         tex = re.sub(r"^###\s+(.*)$", r"\\subsection{\1}", tex, flags=re.M)
@@ -719,7 +773,10 @@ def write_result(st, case, case_path, plan, md_full, reflist, emap, q, out_files
             "summary": OrderedDict((k, q[k]) for k in ("sentences", "cited_works", "library_works", "claims_with_evidence", "claims_about_works"))}
     status = plan.get("status")
     auto = "success" if not checks else "partial"
-    if status not in ("success", "partial", "cannot_determine", "failed", "refused") or (status == "success" and checks):
+    if not st["cards"] and re.search(r"related work|citation|cite|reference|相关工作|引用|文献", st.get("task") or "", re.I):
+        auto = "partial"
+        uncert.append("material gap: the related-work library is empty, so no prior work could be cited or compared")
+    if status not in ("success", "partial", "cannot_determine", "failed", "refused") or (status == "success" and auto != "success"):
         status = auto
     reason = plan.get("status_reason") or ("introduction written; %d cited works, %d/%d claims tied to evidence" % (q["cited_works"], q["claims_with_evidence"], q["claims_about_works"])
                                           if status == "success" else "%d open check(s)" % len(checks))
@@ -761,10 +818,13 @@ def write_result(st, case, case_path, plan, md_full, reflist, emap, q, out_files
         ext = os.path.splitext(fn)[1].lower()
         b = os.path.basename(fn).lower()
         src = out_files.get({".md": "md", ".docx": "docx", ".tex": "tex"}.get(ext, ""), None)
-        named = [(r"evidence|source|trace|map|证据|来源|对照", "evidence_map.jsonl"), (r"matrix|compar|group|矩阵|比较|分组", "related_work_matrix.csv"),
-                 (r"contribution|贡献", "contribution_map.json"), (r"change|draft|diff|correct|修改|更正", "changes_vs_draft.md"),
-                 (r"verif|check|quality|核对|检查", "verification.md"), (r"refer|bib|cite|文献", "references_%s.txt" % style)]
+        named = [(r"contribution|贡献", "contribution_map.json"), (r"matrix|compar|group|矩阵|比较|分组", "related_work_matrix.csv"),
+                 (r"change|draft|diff|correct|修改|更正", "changes_vs_draft.md"), (r"verif|check|quality|核对|检查", "verification.md"),
+                 (r"evidence|source|trace|map|证据|来源|对照", "evidence_map.jsonl"), (r"refer|bib|cite|文献", "references_%s.txt" % style)]
+        okext = {".json": (".json", ".jsonl"), ".jsonl": (".json", ".jsonl"), ".csv": (".csv",), ".md": (".md",), ".txt": (".txt", ".md", ".csv")}
         for rx, cand in named:
+            if ext in okext and os.path.splitext(cand)[1] not in okext[ext]:
+                continue
             if re.search(rx, b) and os.path.exists(os.path.join(OUT, cand)):
                 src = os.path.join(OUT, cand)
                 break

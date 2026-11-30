@@ -22,5 +22,7 @@ $K build
 | `introduction.example.md` | 渲染后的引言与 IEEE 参考文献表 |
 | `evidence_map.example.jsonl.txt` | 证据映射（前 3 句） |
 | `related_work_matrix.example.csv` | 相关工作比较矩阵 |
+| `verification.example.md` | 逐句核对表 |
+| （运行时另生成） | `introduction.docx`、`introduction.pdf`、`introduction_preview-1.png`、`contribution_map.json`、`quality.json`、`result.json` |
 
 把 `intro.example.md` 中 Longformer 的 "4,096 tokens" 改成 "16,384 tokens"，build 会报 `CHECK number 16,384 is not in the evidence of beltagy2020longformer`。

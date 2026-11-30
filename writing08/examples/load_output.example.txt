@@ -1,4 +1,13 @@
-CASE: dev-t1 | task: task: Write the Introduction (background, related work, research gap, contributions) for the CABS paper from method.md and results.csv, using only the works in related.bib; IEEE citation style.
+CASE: dev-t1
+TASK (from case.json, in full; /input/task.md is the general topic statement):
+task: Write the Introduction (background, related work, research gap, contributions) for the CABS paper from method.md and results.csv, using only the works in related.bib; IEEE citation style.
+OUTPUT CONTRACT:
+  field case_id                      
+  field status                       
+  field introduction                 
+  field references                   
+  field evidence_map                 
+  field uncertainties                
 LIBRARY related.bib -> 5 works (0 merged duplicates) | full texts: 0 | notes: 0 | own materials: method.md, results.csv
 STYLE ieee (IEEE)
   CARD vaswani2017attention: Vaswani 2017. Attention is All you Need | evidence 3 (context 2, limitation 1)
@@ -6,6 +15,6 @@ STYLE ieee (IEEE)
   CARD zaheer2020bigbird: Zaheer 2020. Big Bird: Transformers for Longer Sequences | evidence 3 (context 2, limitation 1)
   CARD kitaev2020reformer: Kitaev 2020. Reformer: The Efficient Transformer | evidence 2 (limitation 2)
   CARD wang2020linformer: Wang 2020. Linformer: Self-Attention with Linear Complexity | evidence 2 (context 1, limitation 1)
-OWN facts: 10 sentences (method 1, context 8, limitation 1); numbers: 6
+OWN facts: 11 sentences (method 1, context 9, limitation 1); numbers: 6
 
 NEXT: introkit.py read --cards (evidence ids KEY#a1 …), read --own (O1#s3 …), then write work/intro/intro.md and run introkit.py build

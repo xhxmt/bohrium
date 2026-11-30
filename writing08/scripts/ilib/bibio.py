@@ -45,6 +45,12 @@ def norm_type(t, rec=None):
             if len(k) > 2 and k in t0:
                 t1 = v
                 break
+    if not t1 and rec is not None and not t0:  # no type given: infer from the venue so volume/pages are not dropped
+        cont = (rec.get("container") or "")
+        if re.search(r"proceedings|conference|symposium|workshop|\b(iclr|neurips|nips|icml|acl|emnlp|naacl|cvpr|iccv|eccv|aaai|ijcai|kdd|sigir|www)\b|会议|论文集", cont, re.I):
+            t1 = "conference"
+        elif cont and (rec.get("volume") or rec.get("issue") or rec.get("pages") or rec.get("doi") or re.search(r"journal|transactions|letters|review|学报|期刊|杂志", cont, re.I)):
+            t1 = "article"
     t1 = t1 or "misc"
     if rec is not None and t1 in ("misc", "article", "preprint"):
         cont = (rec.get("container") or "") + " " + (rec.get("publisher") or "") + " " + (rec.get("note") or "")
