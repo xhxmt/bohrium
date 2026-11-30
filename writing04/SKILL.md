@@ -12,7 +12,7 @@ description: Manage citations in a manuscript against a reference library with a
 ## 工作流程（目标 8–15 轮）
 
 **第 1 步：读入（必须先做）**
-先完整阅读 `/input/case.json`（任务、约束、受众与格式、`output_contract` 的全部字段和文件）；`/input/task.md` 是面向参赛者的总题面，不是本案例的任务。load 也会打印完整的案例任务和契约字段。
+先完整阅读 `/input/case.json`（任务、约束、受众与格式、`output_contract` 的全部字段和文件）。`/input/task.md` 通常是面向参赛者的总题面：其中"创建 SKILL.md、提交到 /app/submission"之类的要求不是本案例的任务，**不要创建或修改 /app/submission**；如果 task.md 写的是本案例的具体要求（格式、期刊、范围），照做。load 也会打印完整的案例任务和契约字段。
 ```bash
 C="python3 /skills/weekly-skill/scripts/cite.py"
 $C load
@@ -56,7 +56,7 @@ $C read --find "residual 152 layers"   # 在摘要/全文中查找
 ```bash
 $C build
 ```
-输出 `CHECK`（必须修：悬空引用、未知记录 id、短语找不到、DOI 格式错误、输出稿件的编号自检失败、LaTeX 未定义引用）、`REVIEW`（逐条看：仍缺来源的论断句、依据缺失、核对结论为不支持、不在文献库中的条目、疑似重复、合并后字段冲突、目标格式缺少的字段）、`FIXED`。改 plan.json 再 build，最多 2 轮；处理不了的写进 `uncertainties`。**build 没有 CHECK 就收尾**，不要阅读脚本源码。
+输出 `CHECK`（必须修：悬空引用、未知记录 id、短语找不到、DOI 格式错误、输出稿件的编号自检失败、LaTeX 未定义引用）、`REVIEW`（逐条看：仍缺来源的论断句、依据缺失、核对结论为不支持、不在文献库中的条目、疑似重复、合并后字段冲突、目标格式缺少的字段）、`FIXED`。改 plan.json 再 build，最多 2 轮；处理不了的写进 `uncertainties`。**build 没有 CHECK、且没有 `NOT MAPPED` 的契约字段（有就在 plan.json `fields` 里给值）就收尾**：不要手工重写 result.json，不要自己写脚本画预览图或另做校验，不要另写报告文件（report.md、citation_map、change_log 已由 build 写出）。不要阅读脚本源码。
 
 ## 判断规则
 - **挂得对**：引用挂在需要来源的那句话上（他人的结论、数据、方法、"已有研究表明"），不挂在整段末尾、不只挂在图表题注上。本文自己的结果、方法描述、常识不需要引用，写进 `no_cite_needed`。一句话里不同分句有不同来源时用 `after` 分别挂。
@@ -72,7 +72,7 @@ $C build
 - 没有稿件或文献库、文件无法解析：load 报 PROBLEM，如实写入，status 为 partial。
 - 稿件格式不支持（.doc/.pdf 稿件）：说明原因，尽量输出文献部分的结果。
 - 断网环境：DOI 只做格式检查；`cite.py check --online` 可在有网时查询 Crossref（每个 5 秒超时），断网时自动停止。
-- 预算：64 次调用、900 秒、单次 16384 token（含思考）。plan 可以分几个文件写；用到约 35 轮还没 build 时，先 build 交付 partial。
+- 预算：64 次调用、900 秒、单次 16384 token（含思考）。plan 可以分几个文件写；第 15 轮前先 build 一次留下可交付结果；用到约 30 轮或 600 秒时停止修改，以最近一次 build 交付。
 
 ## 最终回复
 3–6 行：status，引用体系与目标格式，引用点数（新增/删除/保留）、文献表条数、合并的重复记录、核对结论分布、仍需人工确认的项，输出位置。

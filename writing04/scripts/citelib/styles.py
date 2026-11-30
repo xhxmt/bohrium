@@ -33,16 +33,21 @@ STYLE_RX = [("gbt7714-authoryear", r"(gb\s*/?\s*t\s*7714[^。.;；\n]{0,20})?(�
 TARGET_VERB = r"(改为|改成|转为|转换为|转换成|换成|统一为|统一成|采用|按照?|使用|符合|遵循|convert(?:ed|ing)?\s+(?:\w+\s+){0,4}?(?:to|into)|reformat(?:ted)?\s+(?:\w+\s+){0,3}?(?:to|in|as)|change(?:d)?\s+(?:\w+\s+){0,3}?to|switch(?:ed)?\s+to|follow(?:ing)?|use|in)\s*(?:the\s+)?"
 
 
+STRONG_VERB = r"(改为|改成|转为|转换为|转换成|换成|统一为|统一成|convert(?:ed|ing)?\s+(?:[\w/\-]+\s+){0,8}?(?:to|into)|reformat(?:ted)?\s+(?:\w+\s+){0,3}?(?:to|in|as)|change(?:d)?\s+(?:\w+\s+){0,3}?to|switch(?:ed)?\s+to)\s*(?:the\s+)?"
+
+
 def guess_style(text):
-    """Target style: the style named right after a 'convert to / 改为' verb wins, else the first style mentioned."""
+    """Target style: a style named right after a conversion verb ('改为', 'convert ... to') wins over one after a weak verb
+    ('采用', 'use', 'in' -- often the CURRENT style: '目前采用顺序编码制，请改为著者-出版年制'); among equals the last mention wins."""
     t = (text or "").lower()
-    best = None
-    for name, rx in STYLE_RX:
-        for m in re.finditer(TARGET_VERB + "(?:" + rx + ")", t):
-            if best is None or m.start() < best[0]:
-                best = (m.start(), name)
-    if best:
-        return best[1]
+    for verbs in (STRONG_VERB, TARGET_VERB):
+        best = None
+        for name, rx in STYLE_RX:
+            for m in re.finditer(verbs + "(?:" + rx + ")", t):
+                if best is None or m.start() > best[0]:
+                    best = (m.start(), name)
+        if best:
+            return best[1]
     return _first_style(t)
 
 
@@ -98,6 +103,8 @@ def _split(a):
 
 
 def gb_name(a):
+    if a.startswith("{") and a.endswith("}"):
+        return a[1:-1]  # institutional author, as written
     if a == "others" or CJK.search(a):
         return a
     f, g = _split(a)
@@ -201,6 +208,8 @@ def fmt_gb(r, authoryear=False):
 
 
 def apa_name(a):
+    if a.startswith("{") and a.endswith("}"):
+        return a[1:-1]  # institutional author, as written
     if a == "others" or CJK.search(a):
         return a
     f, g = _split(a)
@@ -289,6 +298,8 @@ def fmt_apa(r):
 
 
 def ieee_name(a):
+    if a.startswith("{") and a.endswith("}"):
+        return a[1:-1]  # institutional author, as written
     if a == "others" or CJK.search(a):
         return a
     f, g = _split(a)
@@ -330,6 +341,8 @@ def fmt_ieee(r):
 
 
 def van_name(a):
+    if a.startswith("{") and a.endswith("}"):
+        return a[1:-1]  # institutional author, as written
     if a == "others" or CJK.search(a):
         return a
     f, g = _split(a)

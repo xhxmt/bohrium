@@ -21,6 +21,7 @@ from citelib import bibio as B  # noqa: E402
 from citelib import dedup as D  # noqa: E402
 from citelib import manuscript as M  # noqa: E402
 from citelib import styles as S  # noqa: E402
+from citelib import caseio as C  # noqa: E402
 
 CITE = os.path.join(SCRIPTS, "cite.py")
 RESULTS = []
@@ -202,8 +203,34 @@ def main():
     t("ISSN never merges different papers of one journal", len(D.find_duplicates([dict(r, id=r["key"]) for r in iss])[0]) == 2)
     t("non-numeric year does not crash", D.compare({"id": "a", "title": "T", "authors": ["X, A"], "year": "in press"}, {"id": "b", "title": "T", "authors": ["X, A"], "year": "2020"})[0] in ("merge", "review", "distinct"))
 
+    # ---------------- v3 regressions (review findings)
+    raw = [m["raw"] for m in M.find_markers("Area 10 m^2^, 10^5^ mol/L, R^2^ = 0.98, range [0, 1], shape [1, 3, 224, 224]; as shown in [3] and networks^4^.")]
+    t("markers: powers, intervals and tensor shapes are not citations", raw == ["[3]", "^4^"], raw)
+    raw = [m["raw"] for m in M.find_markers("研究表明深度学习（2015）和国家标准（2015）很重要，张三等（2020）指出，李四（2019）认为。")]
+    t("markers: '名词（年份）' is not a narrative citation", raw == ["张三等（2020）", "李四（2019）"], raw)
+    bl = [{"kind": "para", "text": x} for x in ("1 引言", "深度学习[1]。", "参考文献", "[1] Author. Title[J]. Journal, 2020, 1: 1-5.", "附录", "表A1 数据。")]
+    M.mark_sections(bl)
+    t("reference heading typed as a plain paragraph", [b["kind"] for b in bl][2:4] == ["refhead", "ref"], [b["kind"] for b in bl])
+    t("style: conversion target wins over the current style", [S.guess_style(x) for x in ("Convert the manuscript currently in IEEE style to APA 7th edition.", "目前采用顺序编码制，请转换为著者-出版年制。", "当前稿件使用 GB/T 7714-2015 顺序编码制，请改为 APA 7 格式。")] == ["apa7", "gbt7714-authoryear", "apa7"])
+    t("NoteExpress labels: no substring hits ('Publisher', 'Start Page', 'Secondary Author')", [B._ne_label(x) for x in ("Publisher", "Start Page", "Short Title", "Secondary Author", "Secondary Title")] == ["publisher", None, None, None, "container"])
+    t("delatex keeps \\url and \\kappa intact", B.delatex(r"\url{https://e.org/a} \kappa \v{c}") == "https://e.org/a \\kappa č", B.delatex(r"\url{https://e.org/a} \kappa \v{c}"))
+    r1 = B.parse_reftext_entry("Ioffe S., Szegedy C. Batch normalization[C]//ICML. 2015: 448-456.")
+    r2 = B.parse_reftext_entry("LeCun, Y., Bengio, Y. & Hinton, G. Deep learning. Nature 521, 436–444 (2015).")
+    r3 = B.parse_reftext_entry("Author A. Title[J]. Journal, 2020. DOI:10.1038/s41586-020-0001-1.")
+    t("reference text: GB/T initials, Nature style, DOI digits are not pages",
+      r1["title"] == "Batch normalization" and len(r1["authors"]) == 2 and r2["title"] == "Deep learning" and r2["volume"] == "521" and r2["container"] == "Nature" and not r3.get("pages"),
+      (r1.get("title"), r2.get("title"), r3.get("pages")))
+    inst = B.parse_bib("@misc{who, author={{World Health Organization}}, title={Report}, year={2020}}\n@inproceedings{v, author={Vaswani, A.}, title={Attention}, booktitle={NeurIPS}, year={2017}, eprint={1706.03762}, archivePrefix={arXiv}}", "x.bib")
+    t("institutional author kept whole; conference version with an arXiv id is not a preprint",
+      S.format_ref(inst[0], "gbt7714-numeric")[0].startswith("World Health Organization") and not D.is_preprint(inst[1]), S.format_ref(inst[0], "gbt7714-numeric")[0])
+    sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
+    import cite as K  # noqa: E402
+    t("contract: problem-reference fields are not filled with the valid list", [K.field_key(x) for x in ("unverified_references", "fabricated_citations", "revised_manuscript_path", "bibliography_bibtex", "deliverables")] ==
+      ["problem_refs", "problem_refs", "manuscript_path", "formats", "outputs"])
+    t("flat contract with a 'result' field keeps all fields", C.contract_fields({"case_id": "s", "status": "s", "result": "s", "references": "array"}) == ["case_id", "status", "result", "references"])
+
     # ---------------- markers / sentences
-    mk = M.find_markers("A [1,3-5] b^[2]^ c<sup>6</sup> d\\cite{k1,k2} e (Smith et al., 2020; Wang, 2019a) f 张三等(2016)g Smith and Lee (2019) h.")
+    mk = M.find_markers("A [1,3-5] b^[2]^ cells<sup>6</sup> d\\cite{k1,k2} e (Smith et al., 2020; Wang, 2019a) f 张三等(2016)g Smith and Lee (2019) h.")
     kinds = [(m["kind"], m.get("nums") or m.get("keys") or [x["first"] + x["year"] + x["suffix"] for x in m.get("ay", [])]) for m in mk]
     t("markers: numeric/range/superscript/sup/tex/author-year/narrative", kinds == [
         ("num", [1, 3, 4, 5]), ("num", [2]), ("num", [6]), ("tex", ["k1", "k2"]), ("ay", ["Smith2020", "Wang2019a"]), ("ay", ["张三2016"]), ("ay", ["Smith2019"])], kinds)

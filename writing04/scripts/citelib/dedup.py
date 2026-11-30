@@ -60,8 +60,10 @@ def first_sur(r):
 
 
 def is_preprint(r):
+    if r.get("type") in ("conference", "book", "chapter", "thesis", "report", "patent", "standard") or (r.get("type") == "article" and r.get("volume")):
+        return False  # a published version that also lists its arXiv id
     return r.get("type") == "preprint" or bool(r.get("arxiv") and not r.get("volume") and not (r.get("doi") or "").startswith("10.") or
-                                               re.search(r"arxiv|biorxiv|medrxiv|preprint", (r.get("container") or "") + (r.get("doi") or ""), re.I))
+                                               re.search(r"arxiv|biorxiv|medrxiv|chemrxiv|ssrn|research square|preprint|10\.1101/", (r.get("container") or "") + (r.get("doi") or ""), re.I))
 
 
 def ids(r):

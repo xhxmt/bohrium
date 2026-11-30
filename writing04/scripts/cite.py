@@ -1864,6 +1864,9 @@ def write_report(st, q, cmap, ref_lines, dedup, kept_apart, renum, meta, out_fil
 
 
 FIELD_MAP = [
+    (r"unverif|fabricat|invalid|dangling|orphan|hallucinat|not_?found|not_?in_?lib|missing_ref|problem_ref|未核验|无法核验|虚构|编造|悬空|无效|不存在|查不到", "problem_refs"),
+    (r"(manuscript|revised|paper|document|稿件|修订).*(path|file|文件)$|^(output|revised|result)_?(path|file)$", "manuscript_path"),
+    (r"^(deliverables?|artifacts?|outputs?|output_files|files|产物|交付物?)$", "outputs"),
     (r"(^|_)(bib|bibtex|ris|csl|endnote|zotero)($|_)", "formats"),
     (r"manuscript|revised|draft|document|稿件|正文|修订|成品|target|artifact|deliverable|产物|output_file|edited|(^|_)(tex|latex|docx|word|paper)($|_)", "manuscript"),
     (r"reference_list|references|bibliograph|参考文献|文献表|ref_list|reflist|formatted", "references"),
@@ -1882,7 +1885,12 @@ FIELD_MAP = [
 
 
 def field_key(f):
-    return C.best_key(f, FIELD_MAP, broad=(FIELD_MAP[0][1],))
+    k = C.best_key(f, FIELD_MAP, broad=("formats",))
+    if k == "manuscript" and re.search(r"(path|file|文件)$", str(f), re.I):
+        return "manuscript_path"  # revised_manuscript_path: a path string, not the manuscript record
+    if k == "references" and re.search(r"bibtex|(^|_)bib($|_)|\.bib$", str(f), re.I):
+        return "formats"  # bibliography_bibtex: the BibTeX export, not the formatted list
+    return k
 
 
 def write_draft_result(st, case, case_path):
@@ -1943,6 +1951,12 @@ def write_result(st, case, case_path, plan, q, cmap, ref_lines, dedup, kept_apar
         "changes": changes, "sources": OrderedDict([("manuscript", st.get("manuscript")), ("library_files", st["lib_files"]),
                                                     ("full_texts", st["fulltexts"])]),
         "manual": manual, "uncertainties": uncert, "metadata": meta,
+        "problem_refs": OrderedDict([("not_in_library", q["not_in_library"]),
+                                     ("removed_citations", [r for r in cmap if r.get("change") == "removed"]),
+                                     ("dropped_list_entries", q["dropped_list_entries"]),
+                                     ("claims_without_support", q["evidence_insufficient"])]),
+        "manuscript_path": rel(out_files.get("manuscript")),
+        "outputs": C.list_outputs(OUT),
         "summary": OrderedDict((k, q[k]) for k in ("style", "citation_points", "references_listed", "inserted", "removed", "kept",
                                                    "works_after_dedup", "duplicate_groups")),
     }

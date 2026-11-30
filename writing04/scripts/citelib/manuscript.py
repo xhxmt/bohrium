@@ -31,6 +31,22 @@ RX_AY_PAREN = re.compile(r"[（(]((?:(?:see|e\.g\.,?|cf\.|参见)\s*)?%s(?:\s*[;
 RX_AY_NARR = re.compile(r"(%s(?:\s+(?:et al\.?|and|&)\s*(?:%s)?)?|[\u3400-\u9fff]{1,4}(?:等|和[\u3400-\u9fff]{1,4})?)\s*[（(](\d{4}[a-z]?)[)）]" % (NAME, NAME))
 
 
+ZH_NOT_NAME = re.compile(r"文献|研究|标准|方法|模型|数据|结果|报告|年度|规划|政策|版本|指南|学习|网络|算法|系统|技术|理论|实验|计划|会议|发布|统计|调查|年鉴")
+
+
+def is_sup_citation(text, s, e, bracketed_sup=False):
+    """Bare superscript digits (^2^ from a Word superscript run) are a citation only after a word, not after a number,
+    a unit or a one/two-letter symbol, and not when an equation follows (R^2^ = 0.98)."""
+    pre = re.search(r"([A-Za-z\u3400-\u9fff]+|\d|[)\]])?\s*$", text[max(0, s - 30):s])
+    tok = pre.group(1) or "" if pre else ""
+    after = text[e:e + 4]
+    if re.match(r"\s*[=+\-−/×·*]", after) or re.match(r"[\d)\]]", tok):
+        return False
+    if re.fullmatch(r"[A-Za-z]{1,2}|cm|mm|km|nm|μm|mol|kg|mg", tok):
+        return False
+    return True
+
+
 def expand_nums(body):
     out = []
     for part in re.split(r"\s*[,，、;；]\s*", body.strip()):
@@ -56,13 +72,20 @@ def find_markers(text, mode="auto"):
         keys = [k.strip() for k in m.group(2).split(",") if k.strip()]
         out.append({"start": m.start(), "end": m.end(), "kind": "tex", "cmd": m.group(1), "keys": keys, "raw": m.group(0)})
         taken.append((m.start(), m.end()))
+    bracketed_sup = bool(re.search(r"\^\[\d|<sup>\s*\[", text))
     for m in RX_SUP_BR.finditer(text):
         body = next(g for g in m.groups() if g)
+        bare = m.group(3) or m.group(4)
+        if bare and not is_sup_citation(text, m.start(), m.end(), bracketed_sup):
+            continue  # m^2^, 10^5^, R^2^ = ..., x^2^: a power, not a citation
         if free(m.start(), m.end()):
             out.append({"start": m.start(), "end": m.end(), "kind": "num", "nums": expand_nums(body), "raw": m.group(0), "superscript": True})
             taken.append((m.start(), m.end()))
     for m in RX_BR.finditer(text):
         body = m.group(1) or m.group(2)
+        nums = expand_nums(body)
+        if 0 in nums or len(nums) != len(set(nums)) or re.search(r"(?:shape|size|dim\w*|range|interval|=|∈|between|区间|范围)\s*$", text[max(0, m.start() - 14):m.start()], re.I):
+            continue  # [0, 1], [1, 3, 224, 224], x ∈ [2, 5]: an interval / tensor shape, not a citation
         if free(m.start(), m.end()):
             out.append({"start": m.start(), "end": m.end(), "kind": "num", "nums": expand_nums(body), "raw": m.group(0), "superscript": False})
             taken.append((m.start(), m.end()))
@@ -80,6 +103,8 @@ def find_markers(text, mode="auto"):
                 name = m.group(1)
                 if name.lower() in ("table", "figure", "fig", "eq", "section", "in", "the", "since", "until", "from", "by"):
                     continue
+                if re.match(r"[\u3400-\u9fff]", name) and not re.search(r"等|和", name) and (len(name) > 3 or ZH_NOT_NAME.search(name)):
+                    continue  # 深度学习（2015）, 国家标准（2015）: a noun and a year, not 张三（2020）
                 ay = parse_ay("%s, %s" % (name, m.group(2)))
                 if ay:
                     out.append({"start": m.start(), "end": m.end(), "kind": "ay", "ay": [ay], "raw": m.group(0), "narrative": True})
@@ -664,8 +689,12 @@ def mark_sections(blocks):
     k = 0
     ref_level = None
     for b in blocks:
+        if b["kind"] == "para" and len(b["text"].strip().strip("*#").strip()) < 40 and \
+                (REF_HEAD.match(b["text"].strip().strip("*").strip()) or (in_refs and APPX_HEAD.match(b["text"].strip().strip("*").strip()))):
+            b["kind"] = "heading"  # '参考文献' / 'References' / '附录' typed as a plain (bold) paragraph in .docx/.txt manuscripts
+            b.setdefault("level", ref_level or 1)
         if b["kind"] in ("heading", "refhead"):
-            if b["kind"] == "refhead" or REF_HEAD.match(b["text"]):
+            if b["kind"] == "refhead" or REF_HEAD.match(b["text"].strip().strip("*").strip()):
                 b["kind"] = "refhead"
                 in_refs = True
                 ref_level = b.get("level") or 1

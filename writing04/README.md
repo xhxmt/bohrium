@@ -63,15 +63,16 @@ python3 bench/cite_selftest.py            # 57 项：解析、去重规则、标
 
 ## 本地对照（基础 Agent vs 加载本 Skill）
 
-自建的 3 个模拟案例（Markdown 稿 GB/T 重编号与核对、中文 Word 稿删除/移动章节与上标、顺序编码改 APA 著者-出版年），deepseek-v4.1-flash，预算与题面相同，每种条件 2 次：
+自建的 3 个模拟案例（Markdown 稿 GB/T 重编号与核对、中文 Word 稿删除/移动章节与上标、顺序编码改 APA 著者-出版年），deepseek-v4.1-flash，预算与题面相同（64 次请求 / 900 s / 16384 token），v1.1 代码，base 与 skill 同一批次（2026-11-30）、每种条件 2 次、同一检查脚本：
 
 | | base | 加载本 Skill |
 |---|---|---|
-| 检查项通过 | 58/64（sim-a 一次只有 5/11） | **64/64** |
-| 平均请求数 | 57.3（2 次用满 64 次） | 34.7 |
-| 平均用时 | 676 s | 274 s |
+| 检查项通过 | 52/64（sim-c 一次只有 2/11：没有交出改写后的稿件和 APA 文献表） | **64/64** |
+| 典型失败 | 文献表没有 [J]/[C] 类型码和大写姓（GB/T）、悬空引用 [11]、正文仍是数字引用、同一作者同年未加 a/b | — |
+| 平均请求数 | 54.2（2 次用满 64 次） | **25.8** |
+| 平均用时 | 707 s | **238 s** |
 
-skill 在第 1 轮 sim-c 上失分（会议原版与期刊转载版合并后选错了规范版本），修复后重跑通过；两轮的逐次记录、检查项定义和局限见 `bench/agent_sim/RESULTS.md`。这些是自建的模拟案例和打分脚本，不是组织方的正式案例或白板。
+逐次记录、检查项定义、历史各轮和局限见 `bench/agent_sim/RESULTS.md`，`bench/agent_sim/run_matrix.sh` 可复现。这些是自建的模拟案例和打分脚本，不是组织方的正式案例或白板。
 
 ## 目录
 ```
@@ -99,7 +100,9 @@ bench/agent_sim/            本地对照模拟：案例生成、harness、打分
 
 ## 维护
 
-- 版本：cite.py 1.0（2026-11）。新增格式：在 `citelib/styles.py` 中加一个 `fmt_*` 函数并登记到 `STYLES` 与 `format_ref`；新增去重规则：改 `citelib/dedup.py` 的 `compare` 并同步 `docs/RULES.md`。
+- 版本：cite.py 1.1（2026-11-30）。
+  - 1.1：上标幂次（m²、10⁵、R² = …）、区间 [0, 1]、张量形状不再识别为引用；"名词（年份）"不再识别为叙述式引用（中文人名 2–3 字或带"等"）；正文中以普通段落写的"参考文献/References"（Word 加粗、纯文本稿）也能识别为文献表标题；"把 IEEE 改为 APA"这类任务取转换目标而不是当前格式；NoteExpress/EndNote 标签不再子串误配（Publisher→期号、Start Page→类型）；`\url`、`\kappa` 等 LaTeX 命令不再被当作重音；格式化文献条目解析：GB/T 首字母缩写作者、Nature 格式、DOI 中的数字不再当页码、APA 的 et al.；机构作者 `{World Health Organization}` 整体保留；带 arXiv 号的会议/期刊正式版不再算预印本；契约中"未核验/编造/悬空"类字段不再填入全部有效文献，`*_path` 字段给路径、`*_bibtex` 给 BibTeX 导出、`deliverables` 给输出清单；平铺写法的契约（含 `result` 字段）不再解析成零个字段；SKILL.md 明确不要创建 /app/submission、build 后不要手工重写 result.json。自测 56 → 66 项。
+- 1.0（2026-11）。新增格式：在 `citelib/styles.py` 中加一个 `fmt_*` 函数并登记到 `STYLES` 与 `format_ref`；新增去重规则：改 `citelib/dedup.py` 的 `compare` 并同步 `docs/RULES.md`。
 - 问题与改进：GitHub 仓库 issue（链接见 `GITHUB_URL.txt`）。
 
 示例与测试中的文献元数据来自公开的出版信息（论文题名、作者、卷期页、DOI）；摘要文字是为测试写的简短转述，不是原文摘要；稿件文本是为测试写的。

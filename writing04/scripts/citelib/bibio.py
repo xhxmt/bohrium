@@ -77,10 +77,11 @@ def delatex(s):
         if ch == "\\i":
             ch = "i"
         return unicodedata.normalize("NFC", ch + ACC.get(a, ""))
-    s = re.sub(r"\{?\\([\"'`^~=.uvHckr])\s*(?:\{(\\?[A-Za-z])\}|(\\?[A-Za-z]))\}?", acc, s)
+    s = re.sub(r"\\url\{([^{}]*)\}", r"\1", s)
+    s = re.sub(r"\{?\\([\"'`^~=.])\s*(?:\{(\\?[A-Za-z])\}|(\\?[A-Za-z]))\}?", acc, s)
+    s = re.sub(r"\{?\\([uvHckr])(?:\s*\{(\\?[A-Za-z])\}|\s+(\\?[A-Za-z])(?![A-Za-z]))\}?", acc, s)  # \v{c}, \v c -- not \url, \kappa, \rho
     for k, v in SPECIAL.items():
         s = s.replace(k, v)
-    s = re.sub(r"\\url\{([^{}]*)\}", r"\1", s)
     s = s.replace("{", "").replace("}", "")
     s = re.sub(r"\$([^$]*)\$", r"\1", s)
     return re.sub(r"\s+", " ", s).strip()
@@ -107,6 +108,10 @@ def split_authors_bib(s):
     parts.append(cur)
     out = []
     for p in parts:
+        raw = p.strip()
+        if re.fullmatch(r"\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}", raw) and " " in raw:  # {World Health Organization}: an institution, kept whole
+            out.append("{%s}" % delatex(raw[1:-1]).strip())
+            continue
         p = delatex(p).strip()
         if not p:
             continue
@@ -143,6 +148,8 @@ def surname(a):
     a = (a or "").strip()
     if not a or a == "others":
         return ""
+    if a.startswith("{") and a.endswith("}"):
+        return a[1:-1].strip()  # institutional author
     if CJK.search(a):
         return a[0] if len(a) <= 3 else a[:2]  # 张三 -> 张; 欧阳修 -> 欧 (ambiguous, used only as a key)
     return a.split(",")[0].strip()
@@ -489,8 +496,14 @@ def parse_tagged(text, src, fmt):
 
 def _ne_label(lbl):
     l0 = lbl.strip().strip("{}").strip().lower()
+    if re.match(r"(secondary|tertiary|subsidiary|translated|series)\s+(author|editor)", l0):
+        return None  # 'Secondary Author' (editor / series editor) is not the author
     for rx, tag in NE_LABELS:
-        if re.search(r"^(%s)$" % rx, l0) or (len(l0) > 2 and re.search(rx, l0) and not re.fullmatch(r"[a-z]{2}", rx)):
+        if re.search(r"^(%s)$" % rx, l0):
+            return tag
+    for rx, tag in NE_LABELS:  # substring match only with the longer alternatives ('is', 'rt', 'au' would hit 'publisher', 'start', 'author')
+        longs = [x for x in rx.split("|") if len(re.sub(r"[\\^$()?*+.]", "", x)) > 2]
+        if len(l0) > 2 and longs and re.search("|".join(longs), l0):
             return tag
     return None
 
@@ -663,6 +676,27 @@ CODE_TYPE = {"J": "article", "C": "conference", "M": "book", "D": "thesis", "R":
              "DS": "dataset", "OL": "web"}
 
 
+NATURE_REF = re.compile(r"^(?P<au>(?:[A-Z][\w'’\-]+(?: [A-Z][\w'’\-]+)*,\s(?:[A-Z][a-z]?\.\s?-?)+,?\s?(?:&\s|and\s)?)+(?:et al\.\s)?)"
+                        r"(?P<title>[^.]+(?:\.[^.\s][^.]*)*?)\.\s(?P<cont>[A-Z][^0-9()]*?)\s(?P<vol>\d+),\s*(?P<pages>[\w\-–]+)\s*\((?P<year>\d{4})\)\.?$")
+_GB_AUTHOR = re.compile(r"^\s*(?:[A-Z][A-Za-z'’\-]+(?:\s+[A-Z][A-Za-z'’\-]+)?(?:\s+[A-Z](?:\.|\b)(?:\s*-?[A-Z]\.?)*)?|[\u3400-\u9fff·]{2,6}|et al\.?|等)\s*$")
+
+
+def _gb_head_split(head):
+    """'Ioffe S., Szegedy C. Batch normalization' -> ('Ioffe S., Szegedy C', 'Batch normalization'): the split is the first
+    full stop after which the text before it is a list of author names (initials end with a full stop too)."""
+    for m in re.finditer(r"[.．。]\s+", head):
+        au, rest = head[:m.start()], head[m.end():]
+        if not rest or rest.startswith((",", "，")):
+            continue
+        names = [x for x in re.split(r"\s*[,，、]\s*", au) if x.strip()]
+        if names and all(_GB_AUTHOR.match(x + ("." if re.search(r"\b[A-Z]$", x) else "")) or _GB_AUTHOR.match(x) for x in names):
+            nxt = re.match(r"([A-Z])\.?(?:\s|$)", rest)
+            if nxt and len(rest.split()[0].strip(".")) == 1:
+                continue  # 'Szegedy C. D. Title' -> the next token is still an initial
+            return re.match(r"^(.*)$", au), rest
+    return None
+
+
 def parse_reftext_entry(t):
     """Best-effort parse of one formatted reference string (GB/T 7714, APA, IEEE, Vancouver)."""
     t = re.sub(r"\s+", " ", t).strip()
@@ -676,6 +710,18 @@ def parse_reftext_entry(t):
     m = re.search(r"https?://\S+", t)
     if m:
         rec["url"] = m.group(0).rstrip(".,;")
+    # the identifiers are taken; parse the rest without them (a DOI's digits are not pages: 'DOI:10.1038/...' -> pages '10')
+    t = re.sub(r"\s*(?:\[?(?:doi|DOI)[:：]?\s*\]?\s*10\.\d{4,9}/\S+|https?://\S+|arXiv[:\s]*\d{4}\.\d{4,5}(?:v\d+)?(?:\s*\[[^\]]*\])?)", "", t).strip()
+    t = re.sub(r"[\s.,;，；]+$", ".", t) if t else t
+    nm = NATURE_REF.match(t)
+    if nm and not TYPE_CODE.search(t):  # Nature / Science: 'LeCun, Y., Bengio, Y. & Hinton, G. Deep learning. Nature 521, 436–444 (2015).'
+        rec["type"] = "article"
+        rec["authors"] = _split_apa_authors(nm.group("au").strip().rstrip(","))
+        rec["title"] = nm.group("title").strip()
+        rec["container"] = nm.group("cont").strip().rstrip(".,")
+        rec["volume"], rec["pages"], rec["year"] = nm.group("vol"), norm_pages(nm.group("pages")), nm.group("year")
+        rec["type"] = norm_type(rec["type"], rec)
+        return rec
     tc = TYPE_CODE.search(t)
     if tc:  # GB/T 7714: AUTHORS. Title[J]. Journal, 2016, 12(3): 45-67.
         code = tc.group(1).upper().split("/")[0]
@@ -683,7 +729,7 @@ def parse_reftext_entry(t):
         head = t[:tc.start()]
         tail = t[tc.end():].lstrip(". //")
         ay = re.match(r"^(.*?)[.．。]\s*((?:1[5-9]|20)\d\d)([a-z])?[.．。]\s*(.+)$", head)  # author-year: 'A, B. 2016a. Title'
-        pm = re.match(r"^(.*?[^A-Z\s])\.\s+(.+)$", head) or re.match(r"^(.*?)[.．。]\s*(.+)$", head)
+        pm = _gb_head_split(head)
         if ay:
             rec["authors"] = _split_gb_authors(ay.group(1))
             rec["year"] = ay.group(2)
@@ -691,8 +737,12 @@ def parse_reftext_entry(t):
                 rec["year_suffix_in"] = ay.group(3)
             rec["title"] = ay.group(4).strip()
         elif pm:
-            rec["authors"] = _split_gb_authors(pm.group(1))
-            rec["title"] = pm.group(2).strip()
+            rec["authors"] = _split_gb_authors(pm[0].group(1))
+            rec["title"] = pm[1].strip().rstrip(".")
+        elif re.match(r"^(.*?)[.．。]\s*(.+)$", head):
+            m2 = re.match(r"^(.*?)[.．。]\s*(.+)$", head)
+            rec["authors"] = _split_gb_authors(m2.group(1))
+            rec["title"] = m2.group(2).strip()
         else:
             rec["title"] = head.strip()
         conf = re.match(r"^(.*?)[.,，]\s*((?:1[5-9]|20)\d\d)[a-z]?\s*[:：]\s*([\d\-–—]+)\s*\.?\s*$", tail)
@@ -800,6 +850,9 @@ def _split_apa_authors(s):
         if i + 1 < len(toks) and re.fullmatch(r"([A-Z]\.\s?-?)+[A-Z]?\.?", toks[i + 1]):
             out.append("%s, %s" % (toks[i], toks[i + 1]))
             i += 2
+        elif re.fullmatch(r"et\.?\s*al\.?|等|others|\.\.\.|…", toks[i], re.I):
+            out.append("others")
+            i += 1
         else:
             out.append(norm_person(toks[i]))
             i += 1
@@ -982,7 +1035,7 @@ def to_ris(recs):
         L = ["TY  - " + tmap.get(r.get("type"), "GEN"), "ID  - " + (r.get("key") or "")]
         for a in r.get("authors") or []:
             if a != "others":
-                L.append("AU  - " + a)
+                L.append("AU  - " + (a[1:-1] if a.startswith("{") and a.endswith("}") else a))
         for k, tag in (("title", "TI"), ("title_alt", "TT"), ("container", "T2"), ("year", "PY"), ("volume", "VL"),
                        ("issue", "IS"), ("doi", "DO"), ("url", "UR"), ("publisher", "PB"), ("place", "CY"), ("isbn", "SN"),
                        ("abstract", "AB")):
@@ -1011,7 +1064,9 @@ def to_csl(recs):
         for a in r.get("authors") or []:
             if a == "others":
                 continue
-            if "," in a:
+            if a.startswith("{") and a.endswith("}"):
+                au.append({"literal": a[1:-1]})
+            elif "," in a:
                 fam, giv = a.split(",", 1)
                 au.append({"family": fam.strip(), "given": giv.strip()})
             else:
