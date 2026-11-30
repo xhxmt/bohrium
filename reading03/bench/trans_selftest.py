@@ -86,6 +86,17 @@ def unit_tests(T):
     seg = {"id": "u", "src": "Model | Accuracy (%) | Params (M)", "kind": "table_header", "cells": 3}
     check("unit table header: cells kept", not T.check_segment(seg, "模型 | 准确率 (%) | 参数量 (M)", "en-zh", {})[0])
     check("unit table header: cell count caught", any("cells" in x for x in T.check_segment(seg, "模型 准确率 (%) | 参数量 (M)", "en-zh", {})[0]))
+    # v2 regressions
+    check("rich_src: power, footnote mark, subscript", [T.rich_src({"text_rich": x}) for x in ("up to 60 × 10<sup>4</sup> iterations", "loss functions<sup>2</sup> and", "scale d<sub>k</sub>", "R<sup>2</sup> = 0.9")] ==
+          ["up to 60 × 10^4 iterations", "loss functions[^2] and", "scale d_k", "R^2 = 0.9"])
+    g, _src = T.given_glossary({"glossary": {"self-attention": "自注意力"}, "constraints": {"terminology": [{"term": "BLEU", "translation": "BLEU"}]}}, "", {}, None)
+    check("glossary from case.json dict / list of objects", g.get("self-attention") == "自注意力" and g.get("BLEU") == "BLEU", dict(g))
+    gp = T.parse_glossary_text("术语：softmax function=softmax 函数，long short-term memory=长短期记忆（LSTM），attention=注意力")
+    check("glossary text: mixed-script translations kept whole", gp.get("softmax function") == "softmax 函数" and gp.get("long short-term memory") == "长短期记忆（LSTM）" and gp.get("attention") == "注意力", dict(gp))
+    check("term match ignores plural", bool(T.term_rx("attention heads", "en").search("each attention head")))
+    check("negation: 不同/未来/非常 are not negations", len(T.NEG_ZH.findall("不同模型在未来非常重要")) == 0 and len(T.NEG_ZH.findall("该方法不适用")) == 1)
+    CI = sys.modules.get("pdfdoc.caseio") or __import__("pdfdoc.caseio", fromlist=["caseio"])
+    check("flat contract with a 'result' field keeps all fields", CI.contract_fields({"case_id": "string", "status": "string", "result": "string", "glossary": "array"}) == ["case_id", "status", "result", "glossary"])
     pairs = T.parse_glossary_text("任务：按术语表翻译（attention=注意力，token=词元，benchmark=基准）")
     check("unit glossary parsed from task text", dict(pairs) == {"attention": "注意力", "token": "词元", "benchmark": "基准"}, str(dict(pairs)))
 
@@ -112,6 +123,7 @@ EN_ZH = {
     "Table 1 compares": "表 1 在测试集上比较了所有模型。我们的模型达到 87.4% 的准确率，而最佳基线为 84.3%。去掉边门控后准确率降至 85.0%。",
     "Table 1: Test accuracy": "表 1：所有模型的测试准确率",
     "Model | Accuracy": "模型 | 准确率 (%) | 参数量 (M)",
+    "Best baseline | Ours": "最佳基线 | 本文方法",
     "5 Discussion": "5 讨论与局限",
     "The benchmark covers only": "该基准仅涵盖重原子数至多为 30 的有机小分子，因此结果可能无法推广到蛋白质或材料。",
     "We did not tune": "我们没有在已发表设置之外调优这些基线。",

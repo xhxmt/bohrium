@@ -101,7 +101,7 @@ def include_tree(main, root):
         t = strip_comments(read(p))
         for m in re.finditer(r"\\(input|include|subfile|import\{[^}]*\})\s*\{([^}]+)\}", t):
             name = m.group(2).strip()
-            base = os.path.dirname(main) if m.group(1) != "import" else os.path.join(os.path.dirname(main), re.search(r"\{([^}]*)\}", m.group(1)).group(1))
+            base = os.path.dirname(main) if not m.group(1).startswith("import") else os.path.join(os.path.dirname(main), re.search(r"\{([^}]*)\}", m.group(1)).group(1))
             cand = [os.path.join(base, name), os.path.join(base, name + ".tex")]
             hit = next((c for c in cand if os.path.isfile(c)), None)
             if hit:
@@ -122,10 +122,11 @@ def project_facts(main, root):
             pkgs.append({"name": p.strip(), "options": m.group(1) or ""})
     engine = "xelatex" if re.search(r"\\usepackage(\[[^\]]*\])?\{(fontspec|xeCJK|unicode-math|polyglossia)\}|\\documentclass(\[[^\]]*\])?\{ctex\w*\}|\\usepackage(\[[^\]]*\])?\{ctex\}", allsrc) else \
         ("lualatex" if re.search(r"\\usepackage\{luacode|luatexja", allsrc) else "pdflatex")
-    if engine == "pdflatex" and re.search(r"[\u3400-\u9fff]", allsrc) and not re.search(r"CJK|ctex", allsrc):
+    if engine == "pdflatex" and re.search(r"[\u3400-\u9fff]", allsrc) and not re.search(r"\\(?:usepackage|documentclass)\s*(?:\[[^\]]*\])?\s*\{[^}]*(?:CJK|ctex)", allsrc):
         engine = "xelatex"
     biblatex = bool(re.search(r"\\usepackage(\[[^\]]*\])?\{biblatex\}", allsrc))
-    backend = re.search(r"backend\s*=\s*(\w+)", allsrc)
+    backend = re.search(r"\\usepackage\s*\[[^\]]*backend\s*=\s*(\w+)[^\]]*\]\s*\{biblatex\}|\\ExecuteBibliographyOptions\s*\{[^}]*backend\s*=\s*(\w+)", allsrc)
+    backend = type("B", (), {"group": lambda self, i, _m=backend: (_m.group(1) or _m.group(2))})() if backend else None
     bibtool = ("biber" if not backend or backend.group(1) == "biber" else backend.group(1)) if biblatex else ("bibtex" if re.search(r"\\bibliography\{", allsrc) else None)
     bibs = []
     for m in re.finditer(r"\\bibliography\{([^}]+)\}|\\addbibresource(?:\[[^\]]*\])?\{([^}]+)\}", allsrc):
@@ -135,8 +136,7 @@ def project_facts(main, root):
     graphics = []
     for m in re.finditer(r"\\includegraphics\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}", allsrc):
         graphics.append(m.group(1).strip())
-    gpath = [x.strip("{} ") for x in re.findall(r"\\graphicspath\{((?:\{[^}]*\})+)\}", allsrc)]
-    gdirs = re.findall(r"\{([^}]*)\}", gpath[0]) if gpath else []
+    gdirs = [d.strip() for blk in re.findall(r"\\graphicspath\s*\{((?:\s*\{[^{}]*\}\s*)+)\}", allsrc) for d in re.findall(r"\{([^{}]*)\}", blk)]
     miss_fig = []
     for g in graphics:
         base = os.path.dirname(main)
@@ -180,6 +180,11 @@ def cmd_scan(a):
     case_path = a.case if os.path.isfile(a.case) else None
     case = C.load_case(case_path)[0] if case_path else {}
     task = C.case_task(case) if case_path else ""
+    _tm = getattr(a, "task_md", None)
+    if _tm and os.path.isfile(_tm):  # a case-specific task.md (not the generic topic statement) is part of the task
+        _md = read(_tm)
+        if _md.strip() and not C.GENERIC_TASK_MD_RE.search(_md):
+            task = (task + "\ntask.md:\n" + _md[:8000]).strip()
     if os.path.isdir(src_dir()) and not a.force:
         print("NOTE %s already exists (your edits are kept); use --force to recopy from %s" % (src_dir(), a.input))
     else:
@@ -193,11 +198,25 @@ def cmd_scan(a):
     mains = find_main(src_dir())
     problems = []
     if not mains:
-        problems.append("PROBLEM no main .tex (\\documentclass + \\begin{document}) found under %s" % a.input)
-        jdump({"task": task, "case_path": case_path, "problems": problems}, os.path.join(wd(), "state.json"))
-        print("\n".join(problems))
-        write_result_min(case, case_path, "failed", problems[0])
-        return 1
+        # no complete LaTeX document yet: the task is to write one (from a draft, notes, a template .cls ...) or to repair a broken one
+        mats = sorted(os.path.relpath(p, src_dir()) for p in glob.glob(os.path.join(src_dir(), "**", "*"), recursive=True) if os.path.isfile(p))
+        texs = [m for m in mats if m.endswith(".tex")]
+        vers = tex_versions()
+        st = {"task": task, "case_path": case_path, "input": a.input, "main": None, "facts": None, "tex": vers, "problems": [],
+              "orig_hashes": {os.path.relpath(p, os.path.join(wd(), "orig")): sha(p) for p in glob.glob(os.path.join(wd(), "orig", "**", "*"), recursive=True) if os.path.isfile(p)}}
+        jdump(st, os.path.join(wd(), "state.json"))
+        print("CASE: %s" % (C.case_id(case, case_path) if case_path else "?"))
+        print("TASK:\n" + (task or ""))
+        print("OUTPUT CONTRACT:\n" + "\n".join(C.contract_summary(C.find_contract(case)[0] if case else None)))
+        print("NO MAIN DOCUMENT: no .tex under %s has both \\documentclass and \\begin{document}." % a.input)
+        print("MATERIALS copied to %s: %s" % (src_dir(), ", ".join(mats) or "none"))
+        if texs:
+            print("  .tex fragments / broken files: %s (a fragment without a preamble must be \\input from a new main file; a broken main file must be repaired)" % ", ".join(texs))
+        print("TEX " + "; ".join("%s: %s" % (k, v or "not found") for k, v in vers.items()))
+        print("\nNEXT: read the materials (PDF: pdftotext or PyMuPDF; .docx: unzip word/document.xml; .md/.txt: read_file), write the main file in %s "
+              "(e.g. main.tex, using the given .cls/template if any), then texbuild.py build --main main.tex, lint, final --main main.tex" % src_dir())
+        write_result_min(case, case_path, "partial", "no main .tex in the input; the LaTeX document has to be written from the materials")
+        return 0
     main = mains[0]
     facts = project_facts(main, src_dir())
     vers = tex_versions()
@@ -205,7 +224,7 @@ def cmd_scan(a):
           "orig_hashes": {os.path.relpath(p, os.path.join(wd(), "orig")): sha(p) for p in glob.glob(os.path.join(wd(), "orig", "**", "*"), recursive=True) if os.path.isfile(p)}}
     jdump(st, os.path.join(wd(), "state.json"))
     print("CASE: %s" % (C.case_id(case, case_path) if case_path else "?"))
-    print("TASK (from case.json, in full; /input/task.md is the general topic statement):\n" + ((task or "")[:4000]))
+    print("TASK (case.json, plus task.md when it is specific to this case):\n" + ((task or "")[:12000]))
     print("OUTPUT CONTRACT:\n" + "\n".join(C.contract_summary(C.find_contract(case)[0] if case else None)))
     print("PROJECT copied to %s (edit there; the original stays in %s/orig)" % (src_dir(), wd()))
     print("MAIN %s%s | class %s[%s]%s | engine %s | bibliography: %s %s" % (
@@ -381,7 +400,8 @@ def locate_errors(errs, facts):
 def run_engine(cmd, cwd, timeout):
     t0 = time.time()
     try:
-        r = subprocess.run(cmd, cwd=cwd, capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        env = dict(os.environ, max_print_line="10000", error_line="254", half_error_line="238")  # no 79-column wrapping of log messages
+        r = subprocess.run(cmd, cwd=cwd, capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL, env=env)
         return r.returncode, (r.stdout + r.stderr).decode("utf-8", "replace"), round(time.time() - t0, 1)
     except subprocess.TimeoutExpired:
         return -9, "TIMEOUT after %ss (an infinite loop or interactive prompt)" % timeout, round(time.time() - t0, 1)
@@ -403,7 +423,7 @@ def compile_project(main_rel, engine=None, passes=None, tag="build", timeout=180
         rec["error"] = "engine %s not installed" % engine
         return rec, facts, bdir
     eng = [exe, "-interaction=nonstopmode", "-file-line-error", os.path.basename(main_rel)]  # no halt: collect all errors in one pass
-    logs = []
+    logs, outs = [], []
     n = 0
     max_p = passes or 4
 
@@ -415,6 +435,7 @@ def compile_project(main_rel, engine=None, passes=None, tag="build", timeout=180
         logp = os.path.join(mdir, name + ".log")
         log = read(logp) if os.path.exists(logp) else out
         logs.append(log)
+        outs.append(out)
         return rc, log
     rc, log = one_pass()
     if rc == 0 and facts["bibtool"]:
@@ -424,13 +445,17 @@ def compile_project(main_rel, engine=None, passes=None, tag="build", timeout=180
             blg = os.path.join(mdir, name + ".blg")
             rec["steps"].append({"cmd": "%s %s" % (facts["bibtool"], name), "rc": rcb, "seconds": dtb})
             rec["bib_log"] = (read(blg) if os.path.exists(blg) else outb)[-6000:]
+            rec["bib_rc"] = rcb
+            bib_errs = [ln.strip() for ln in (rec["bib_log"] + "\n" + outb).splitlines()
+                        if re.search(r"^ERROR - |error message|I couldn't open|I found no \\(?:bibdata|bibstyle|citation)|Repeated entry|^FATAL", ln.strip())]
+            rec["bib_errors"] = list(dict.fromkeys(bib_errs))[:20]
         else:
             rec["bib_log"] = "%s not installed" % facts["bibtool"]
     while rc == 0 and n < max_p:
         rc, log = one_pass()
         if rc != 0:
             break
-        if not re.search(r"Rerun to get|Label\(s\) may have changed|Rerun LaTeX|There were undefined references|Please rerun", log) and n >= 2:
+        if not re.search(r"Rerun to get|Label\(s\) may have changed|Rerun LaTeX|There were undefined references|There were undefined citations|Please rerun|Please \(re\)run", log) and n >= 2:
             break
     rec["passes"] = n
     rec["converged"] = rc == 0 and not re.search(r"Label\(s\) may have changed|Rerun to get", log)
@@ -441,6 +466,13 @@ def compile_project(main_rel, engine=None, passes=None, tag="build", timeout=180
         _e, bw = parse_log(rec["bib_log"], bdir)
         warns += bw
     locate_errors(errs, facts)
+    for be in rec.get("bib_errors") or []:
+        errs.append(OrderedDict([("file", (name + ".blg")), ("line", None), ("message", be[:300]), ("class", "bibliography_tool"),
+                                 ("hint", "%s reported an error: fix the .bib entry / \\bibliography or \\addbibresource file named here" % facts["bibtool"]), ("token", None), ("context", [])]))
+    if rc != 0 and not errs:  # e.g. xdvipdfmx:fatal, kpathsea, missing engine binary: only in the console output
+        tail = [ln for ln in "\n".join(outs[-1:] + logs[-1:]).splitlines()[-80:] if re.search(r"fatal|error|not found|cannot|can't", ln, re.I)]
+        errs.append(OrderedDict([("file", None), ("line", None), ("message", ("; ".join(tail[-3:]) or "engine exited with code %s" % rc)[:300]), ("class", "engine_failed"),
+                                 ("hint", "the engine failed without a TeX error in the log: read build.log / the console lines quoted here"), ("token", None), ("context", [])]))
     rec["errors"] = errs
     rec["warnings"] = warns
     rec["log_tail"] = log[-3000:]
@@ -497,12 +529,27 @@ def print_build(rec, facts):
         print("\nFIRST ERROR is usually the root cause: fix %s:%s (%s) first, then rebuild." % (first["file"], first["line"], first["class"]))
 
 
+def resolve_main(a, st):
+    """--main, else the main file found by scan, else a main file the agent has since created in the work copy."""
+    if a.main:
+        return a.main
+    if st.get("main") and os.path.isfile(os.path.join(src_dir(), st["main"])):
+        return st["main"]
+    found = find_main(src_dir())
+    if found:
+        return os.path.relpath(found[0], src_dir())
+    print("NO MAIN .tex yet in %s: write one (\\documentclass ... \\begin{document} ... \\end{document}) and pass --main FILE" % src_dir())
+    return None
+
+
 def cmd_build(a):
     st = jload(os.path.join(wd(), "state.json"))
     if not st:
         print("run texbuild.py scan first")
         return 1
-    main = a.main or st["main"]
+    main = resolve_main(a, st)
+    if not main:
+        return 1
     rec, facts, _b = compile_project(main, a.engine, a.passes)
     hist = jload(os.path.join(wd(), "history.json"), []) or []
     hist.append({"time": time.strftime("%H:%M:%S"), "ok": bool(rec.get("pdf")), "errors": len(rec.get("errors") or []),
@@ -565,6 +612,12 @@ def count_columns(spec):
         elif c == "{":
             _g, i = brace_group(spec, i)
             continue
+        elif c.isalpha():  # \newcolumntype letters, dcolumn D{.}{.}{2}, P{2cm}, W{c}{2cm} ...: one column, skip its arguments
+            n += 1
+            i += 1
+            while i < len(spec) and spec[i] == "{":
+                _g, i = brace_group(spec, i)
+            continue
         i += 1
     return n
 
@@ -602,7 +655,12 @@ def lint_project(main_rel):
             if in_float:
                 if "\\caption" in s and in_float["caption"] is None:
                     in_float["caption"] = i
-                if "\\label" in s and in_float["label"] is None:
+                if re.search(r"\\begin\{sub(?:figure|table)\}", s):
+                    in_float["sub"] = True
+                sub_line = in_float.get("sub") or re.search(r"\\(?:subcaptionbox|subfloat|subcaption)\b|\\end\{sub(?:figure|table)\}", s)
+                if re.search(r"\\end\{sub(?:figure|table)\}", s):
+                    in_float["sub"] = False
+                if "\\label" in s and in_float["label"] is None and not sub_line:
                     in_float["label"] = i
                 if re.search(r"\\end\{(figure|table)\*?\}", s):
                     if in_float["label"] and in_float["caption"] and in_float["label"] < in_float["caption"]:
@@ -637,7 +695,14 @@ def lint_project(main_rel):
             endm = body_src.find("\\end{%s}" % env, pos)
             body = body_src[pos:endm if endm > 0 else len(body_src)]
             line0 = body_src[:pos].count("\n") + 1
-            for row in re.split(r"\\\\(?:\[[^\]]*\])?", body):
+            flat = body
+            for _ in range(4):  # nested environments (inner tabular, pmatrix, cases) and \makecell{a \\ b} are one cell
+                flat2 = re.sub(r"\\begin\{([A-Za-z*]+)\}(?:(?!\\begin\{).)*?\\end\{\1\}", "X", flat, flags=re.S)
+                flat2 = re.sub(r"\\(?:makecell|shortstack|thead|specialcell)(?:\[[^\]]*\])?\{[^{}]*\}", "X", flat2)
+                if flat2 == flat:
+                    break
+                flat = flat2
+            for row in re.split(r"\\\\(?:\[[^\]]*\])?", flat):
                 r2 = re.sub(r"\\(hline|toprule|midrule|bottomrule|cline\{[^}]*\}|cmidrule(\([^)]*\))?\{[^}]*\}|addlinespace(\[[^\]]*\])?)", "", row).strip()
                 if not r2 or not ncol:
                     continue
@@ -686,7 +751,10 @@ def cmd_lint(a):
     if not st:
         print("run texbuild.py scan first")
         return 1
-    issues, stats = lint_project(a.main or st["main"])
+    main = resolve_main(a, st)
+    if not main:
+        return 1
+    issues, stats = lint_project(main)
     for lvl, f, ln, cat, msg in sorted(issues, key=lambda x: (x[0] != "CHECK", x[1], x[2])):
         print("%s %s:%s [%s] %s" % (lvl, f, ln, cat, msg))
     print("labels %d, refs %d, cites %d, bib entries %d, unused bib entries: %s" % (stats["labels"], stats["refs"], stats["cites"], stats["bib_entries"],
@@ -704,8 +772,11 @@ def cmd_final(a):
     case_path = st.get("case_path")
     case = C.load_case(case_path)[0] if case_path else {}
     plan = jload(os.path.join(wd(), "plan.json"), {}) or {}
-    main = a.main or st["main"]
+    main = resolve_main(a, st)
+    if not main:
+        return 1
     rec, facts, bdir = compile_project(main, a.engine, a.passes, tag="final")
+    st["facts"], st["main"] = facts, main  # files / main as they are now (the agent may have renamed or added files)
     issues, stats = lint_project(main)
     os.makedirs(OUT, exist_ok=True)
     # deliver the edited sources
@@ -801,8 +872,10 @@ def package_versions(logp):
 
 
 FIELD_MAP = [
-    (r"tex|source|project|code|源码|源文件|工程|manuscript|稿件|latex", "source"),
-    (r"pdf|output|artifact|产物|compiled|render|预览", "pdf"),
+    (r"^sources$|provenance|evidence|(?<![a-z])facts?(?![a-z])|^fact_|_facts?$|source_map|mapping|来源|出处|依据|事实", "sources"),
+    (r"^(?:artifacts?|outputs?|deliverables?|files)$|产物|交付", "outputs"),
+    (r"tex|source(?!s)|project|code|源码|源文件|工程|manuscript|稿件|latex", "source"),
+    (r"pdf|compiled|render|预览", "pdf"),
     (r"change|diff|修改|改动|版本", "changes"),
     (r"compile|build|编译|log|日志|record|记录|reproduc|复现|command|命令", "build"),
     (r"error|fix|diagnos|报错|错误|修复|issue|problem|问题", "fixes"),
@@ -827,7 +900,10 @@ def write_result(st, case, case_path, plan, status, reason, rec, record, changed
     if not rec.get("pdf") and not shutil.which(rec["engine"] or "pdflatex"):
         uncert.append("no TeX engine available in this environment: the build could not be verified")
     vals = {"source": OrderedDict([("project_dir", os.path.relpath(proj, OUT)), ("main", main), ("files", st["facts"]["files"])]),
-            "pdf": pdfname if rec.get("pdf") else None, "build": record, "fixes": fixes or [OrderedDict([("file", c["file"]), ("status", c["status"])]) for c in changed],
+            "pdf": pdfname if rec.get("pdf") else None, "build": record,
+            "sources": plan.get("sources") or None,
+            "outputs": OrderedDict([("project", os.path.relpath(proj, OUT)), ("pdf", pdfname if rec.get("pdf") else None), ("log", "build.log"),
+                                    ("record", "build_record.json"), ("report", "build_report.md"), ("diff", "changes.diff")]), "fixes": fixes or [OrderedDict([("file", c["file"]), ("status", c["status"])]) for c in changed],
             "changes": OrderedDict([("diff", "changes.diff"), ("files", changed)]),
             "checks": OrderedDict([("errors", rec.get("errors")), ("warnings", rec.get("warnings")), ("lint", [OrderedDict(zip(("level", "file", "line", "category", "message"), i)) for i in issues])]),
             "uncertainties": uncert or ["none: final build clean, no lint CHECK"],
@@ -869,6 +945,7 @@ def write_result(st, case, case_path, plan, status, reason, rec, record, changed
         for k, v in extra.items():
             res.setdefault(k, v)
     jdump(res, os.path.join(OUT, "result.json"))
+    copied = jload(os.path.join(wd(), "contract_copied.json"), []) or []
     for fn in C.contract_files(contract) if contract else []:
         ext = os.path.splitext(fn)[1].lower()
         src = None
@@ -886,9 +963,14 @@ def write_result(st, case, case_path, plan, status, reason, rec, record, changed
         elif ext == ".json":
             src = os.path.join(OUT, "build_record.json")
         dst = fn if os.path.isabs(fn) else os.path.join(OUT, fn)
+        if os.path.exists(dst) and fn not in copied and ext not in (".pdf", ".log", ".diff", ".patch") and os.path.basename(dst) not in ("build_report.md", "build_record.json"):
+            print("contract file: %s (kept: written by you, not overwritten)" % fn)
+            continue
         if src and os.path.exists(src) and os.path.abspath(src) != os.path.abspath(dst):
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copyfile(src, dst)
+            copied.append(fn)
+            jdump(sorted(set(copied)), os.path.join(wd(), "contract_copied.json"))
             print("contract file: %s" % fn)
         elif not src:
             print("contract file %s: NOT PRODUCED" % fn)

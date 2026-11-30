@@ -34,6 +34,25 @@
 - 效率：请求数减少约 46%，用时减少约 50%；base 的 6 次中有 3 次用满 64 次请求。skill 一次 build 列出全部错误，并定位到子文件行号、给出 did-you-mean，所以 sim-a 只用了约 18 次请求。
 - 运行后根据 sim-c 的结果在 SKILL.md 中补充：`fields` 不要把已映射的字段替换成文件名。这次修改之后没有再跑模拟。
 
+## v1.1（2026-11-30，base 与 skill 同一代码版本、同一检查脚本，每种条件 2 次）
+
+批次 `runs/1130-0729-deepseek-v4.1-flash`（base 与 skill）与 `runs/1130-0755-deepseek-v4.1-flash`（SKILL.md 加入宽表格做法后 sim-c skill 重跑）。
+
+| 运行 | 结束原因 | 请求数 | 用时 | 检查 | 未通过 |
+|---|---|---|---|---|---|
+| sim-a base r1 | **time_budget** | 60 | 902 s | 11/11 | |
+| sim-a base r2 | **request_budget** | 64 | 708 s | 10/11 | 仍有未定义引用/文献 |
+| sim-a skill r1、r2 | agent_done | 25、25 | 202、202 s | 11/11、11/11 | |
+| sim-b base r1 | **request_budget** | 64 | 695 s | 8/9 | 章节层级未改为 \chapter |
+| sim-b base r2 | **request_budget** | 64 | 692 s | 9/9 | |
+| sim-b skill r1、r2 | agent_done | 25、26 | 191、222 s | 9/9、9/9 | |
+| sim-c base r1 | **request_budget** | 64 | 825 s | 8/10 | 仍有 eqnarray / `$$`；表格用了缩放 |
+| sim-c base r2 | **request_budget** | 64 | 748 s | 0/2 | 没有交出 result.json 和工程 |
+| sim-c skill r1、r2（首轮） | agent_done、request_budget | 36、64 | 409、591 s | 10/10、10/10 | （r2 用约 30 次调用自写脚本测量表格宽度） |
+| sim-c skill r1、r2（SKILL.md 补充宽表格做法后） | agent_done | 23、31 | 246、273 s | 10/10、10/10 | |
+
+汇总（sim-c skill 取重跑）：base 46/52（sim-c r2 无结果，只记 2 项），平均 63.3 次请求、762 s，6 次全部用满预算；skill 60/60，平均 25.8 次请求、223 s。
+
 ## 局限
 - 工程、任务和检查项是我们自己构造的，平台正式案例和白板不公开；每种条件只跑了 2 次。
 - 模拟镜像的 TeX Live 版本与正式环境可能不同（正式环境声明了 latex-compiler，具体发行版未公开）。

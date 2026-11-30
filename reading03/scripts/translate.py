@@ -159,7 +159,20 @@ UNIT_RX = re.compile(r"(?<![A-Za-z])(mS/cm|S/cm|mA\s?h\s?g-1|mAh/g|GPa|MPa|kPa|P
                      r"mol/L|mol|kJ|kcal|eV|meV|keV|MeV|GeV|Hz|kHz|MHz|GHz|kW|mW|W|°C|K|ppm|wt%|vol%|FLOPs|Mpc|M⊙|GB|MB|TB)(?![A-Za-z])")
 NEG_EN = re.compile(r"\b(not|no|never|none|neither|nor|without|cannot|can't|don't|doesn't|didn't|isn't|aren't|wasn't|"
                     r"weren't|won't|hardly|fail(?:s|ed)? to|unable|lack(?:s|ed|ing)?|absence|absent|unlike|nor)\b", re.I)
-NEG_ZH = re.compile(r"[不未无没非否勿毋]|缺乏|缺少|难以|而非|并非|除了|免于")
+NEG_ZH_RAW = re.compile(r"[不未无没非否勿毋]|缺乏|缺少|难以|而非|并非|除了|免于")
+NOT_NEG_ZH = re.compile(r"不同|不仅|不断|不论|不久|不少|不管|未来|非常|非线性|无线|无监督|无需|无论|无人机|无机|否则|没有之一")
+
+
+class _NegZh:
+    """Chinese negation markers, ignoring words that only contain a negation character (不同, 未来, 非常, 无监督 ...)."""
+    def findall(self, t):
+        return NEG_ZH_RAW.findall(NOT_NEG_ZH.sub("", t or ""))
+
+    def search(self, t):
+        return NEG_ZH_RAW.search(NOT_NEG_ZH.sub("", t or ""))
+
+
+NEG_ZH = _NegZh()
 CATS = {
     "modal": (re.compile(r"\b(may|might|could|possibly|perhaps|likely|unlikely|probably|presumably|potentially|"
                          r"suggest(?:s|ed)?|appear(?:s|ed)? to|seem(?:s|ed)? to)\b", re.I),
@@ -261,6 +274,28 @@ def page_set(spec):
     return out
 
 
+def rich_src(b):
+    """Source text with sub/superscripts kept readable: 10<sup>4</sup> -> 10^4, d<sub>k</sub> -> d_k, a footnote mark after a word
+    (functions<sup>2</sup>) -> functions[^2]. The plain text layer would give '104' / 'functions2'."""
+    r = b.get("text_rich")
+    if not r or "<su" not in r:
+        return b.get("text", "")
+
+    def fmt(x):
+        return x if re.fullmatch(r"[\w.+\-−]+", x) else "{%s}" % x
+
+    def sup(m):
+        pre, x, nxt = m.group(1) or "", m.group(2).strip(), m.group(3) or ""
+        mark = re.fullmatch(r"[\d,\s*†‡§]+", x)
+        if mark and ((len(pre) >= 3 and pre.isalpha()) or (not pre and nxt[:1].isupper())):  # functions<sup>2</sup>, <sup>4</sup>To: a footnote mark
+            return pre + "[^%s]" % re.sub(r"\s+", "", x) + (" " if nxt[:1].isalpha() else "")
+        return pre + "^" + fmt(x)  # 10<sup>4</sup>, x<sup>2</sup>, cm<sup>2</sup>: a power
+    t = re.sub(r"(\w{0,4})<sup>(.*?)</sup>(?=(.?))", sup, r)
+    t = re.sub(r"<sub>(.*?)</sub>", lambda m: "_" + (m.group(1) if re.fullmatch(r"\w+", m.group(1)) else "{%s}" % m.group(1)), t)
+    t = re.sub(r"</?(?:b|i|em|strong|span)[^>]*>", "", t)
+    return t
+
+
 def build_segments(d, fname, a):
     secs = sec_index(d)
     want_secs = in_scope_sections(d, a.sections)
@@ -306,7 +341,7 @@ def build_segments(d, fname, a):
             sid = seg_of_block.get(head)
             if sid:
                 seg = next(s for s in segs if s["id"] == sid)
-                seg["src"] = (seg["src"] + " " + b.get("text", "")).strip()
+                seg["src"] = (seg["src"] + " " + rich_src(b)).strip()
                 seg["blocks"].append(b["id"])
                 seg.setdefault("pages", [seg["page"]])
                 if b["page"] not in seg["pages"]:
@@ -325,11 +360,23 @@ def build_segments(d, fname, a):
                 add(o["id"] + ".caption", "caption", cap, [b["id"]], o["page"], (o.get("caption") or {}).get("bbox") or o["bbox"],
                     b.get("section"), {"object": o["id"]})
             if t == "table":
-                hdr = [c.get("text", "") for r in o.get("grid", []) if r.get("header") for c in r.get("cells", []) if c.get("text")]
+                hdr = [str(x or "") for x in (o.get("header") or [])] or \
+                      [c.get("text", "") for r in o.get("grid", []) if r.get("header") for c in r.get("cells", []) if c.get("text")]
                 textual = [h for h in hdr if re.search(r"[A-Za-z一-鿿]{2,}", h)]
                 if textual:
-                    add(o["id"] + ".header", "table_header", " | ".join(hdr), [b["id"]], o["page"], o["bbox"],
+                    add(o["id"] + ".header", "table_header", " | ".join(h.replace("|", "/") for h in hdr), [b["id"]], o["page"], o["bbox"],
                         b.get("section"), {"object": o["id"], "cells": len(hdr)})
+                # textual body cells (row labels, method names, units): translated once each; numbers and formulas stay as they are
+                body = (o.get("matrix") or [])[int(o.get("header_rows") or (1 if hdr else 0)):]
+                tcells = []
+                for row in body:
+                    for c in row:
+                        c = str(c or "").strip()
+                        if re.search(r"[a-z一-鿿]{2,}", c) and re.search(r"[A-Za-z一-鿿]{3,}", c) and not re.fullmatch(r"[A-Z]?\(.*\)", c) and c not in tcells:
+                            tcells.append(c.replace("|", "/"))
+                if tcells:
+                    add(o["id"] + ".body", "table_body", " | ".join(tcells), [b["id"]], o["page"], o["bbox"],
+                        b.get("section"), {"object": o["id"], "cells": len(tcells)})
             continue
         if not scope_ok(b):
             continue
@@ -349,7 +396,7 @@ def build_segments(d, fname, a):
             continue
         kind = {"title": "title", "heading": "heading", "abstract": "abstract", "footnote": "footnote",
                 "list_item": "list_item", "front_matter": "front_matter"}.get(t, "paragraph")
-        text = b.get("text", "")
+        text = rich_src(b) if kind in ("paragraph", "abstract", "footnote", "list_item") else b.get("text", "")
         if kind == "heading" and b.get("number") and not text.startswith(str(b.get("number"))):
             text = "%s %s" % (b["number"], text)
         add(b["id"], kind, text, [b["id"]], b["page"], b["bbox"], b.get("section"))
@@ -452,7 +499,8 @@ def glossary_candidates(segs, src_lang, limit=60):
 
 def term_rx(term, src_lang):
     if src_lang == "en" or re.match(r"^[A-Za-z]", term):
-        t = re.escape(term).replace(r"\ ", r"[\s\-]+")
+        base = term[:-1] if (len(term) > 4 and term.endswith("s") and not term.endswith("ss") and not term.isupper() and not term.endswith("ics")) else term
+        t = re.escape(base).replace(r"\ ", r"[\s\-]+")
         return re.compile(r"(?<![A-Za-z])%s(?:e?s)?(?![A-Za-z])" % t, re.I if not term.isupper() else 0)
     return re.compile(re.escape(term))
 
@@ -461,10 +509,10 @@ def parse_glossary_text(text, colon=False):
     """term=译名 pairs. In free task text only '=', '＝', '→', '->' separate a pair (a colon there is ordinary prose)."""
     sep = r"(?:[=＝→:：]|->)" if colon else r"(?:[=＝→]|->)"
     pairs = OrderedDict()
-    for m in re.finditer(r"(?<![A-Za-z])([A-Za-z][A-Za-z0-9\-]*(?:\s[A-Za-z0-9\-]+){0,4})\s*%s\s*([一-鿿][一-鿿A-Za-z0-9\-]{0,15})" % sep, text or ""):
-        k = m.group(1).strip()
-        if k.lower() not in ("task", "case", "input", "output", "note", "status", "example"):
-            pairs[k] = m.group(2).strip()
+    for m in re.finditer(r"(?<![A-Za-z])([A-Za-z][A-Za-z0-9\-]*(?:\s[A-Za-z0-9\-]+){0,4})\s*%s\s*([一-鿿A-Za-z(（][^，,;；。\n=＝]{0,30}?)\s*(?=[，,;；。\n]|$|\s+[A-Za-z][A-Za-z0-9\-]*(?:\s[A-Za-z0-9\-]+){0,4}\s*%s)" % (sep, sep), text or ""):
+        k, v = m.group(1).strip(), m.group(2).strip().rstrip("）)") if m.group(2).count("（") + m.group(2).count("(") < m.group(2).count("）") + m.group(2).count(")") else m.group(2).strip()
+        if k.lower() not in ("task", "case", "input", "output", "note", "status", "example") and (re.search(r"[一-鿿]", v) or v.lower() == k.lower() or v.isupper()):
+            pairs[k] = v
     for m in re.finditer(r"([一-鿿][一-鿿A-Za-z0-9\-]{0,15})\s*%s\s*([A-Za-z][A-Za-z0-9\-]*(?:\s[A-Za-z0-9\-]+){0,4})(?=[，,;；。)\]）\s]|$)" % sep, text or ""):
         if m.group(1) not in pairs.values():
             pairs.setdefault(m.group(1).strip(), m.group(2).strip())
@@ -475,7 +523,7 @@ def given_glossary(case, task_txt, st, gfile):
     """Glossary supplied by the case: a file, a case.json field, or term=translation pairs in the task."""
     g, src = OrderedDict(), []
     files = [gfile] if gfile else []
-    for m in (st.get("materials") or []) + glob.glob("/input/*"):
+    for m in (st.get("materials") or []) + glob.glob("/input/**/*", recursive=True) + (glob.glob(os.path.join(os.path.dirname(st.get("case_path") or ""), "**", "*"), recursive=True) if st.get("case_path") else []):
         if re.search(r"gloss|term|术语|词表", os.path.basename(m), re.I) and m not in files:
             files.append(m)
     for f in files:
@@ -491,7 +539,10 @@ def given_glossary(case, task_txt, st, gfile):
                     if k and v:
                         g[str(k)] = str(v)
             elif f.endswith((".csv", ".tsv", ".txt", ".md")):
-                txt = open(f, encoding="utf-8", errors="replace").read()
+                txt = open(f, encoding="utf-8-sig", errors="replace").read()
+                if f.endswith(".md") and re.search(r"^\s*\|.*\|.*\|", txt, re.M):  # Markdown table
+                    txt = "\n".join(",".join(c.strip() for c in ln.strip().strip("|").split("|")) for ln in txt.splitlines()
+                                    if ln.strip().startswith("|") and not re.match(r"^\|?\s*:?-{2,}", ln.strip()))
                 delim = "\t" if "\t" in txt else ","
                 rows = list(csv.reader(io.StringIO(txt), delimiter=delim))
                 for r in rows:
@@ -502,15 +553,45 @@ def given_glossary(case, task_txt, st, gfile):
             src.append(f)
         except Exception as e:
             src.append("%s (unreadable: %s)" % (f, e))
-    for p, v in C._walk(case) if case else []:
-        if re.search(r"gloss|termin|术语|词表", str(p), re.I):
-            if isinstance(v, dict):
-                for k, x in v.items():
-                    if isinstance(x, str):
-                        g[k] = x
-            elif isinstance(v, str):
-                g.update(parse_glossary_text(v))
-            src.append("case.json:" + str(p))
+    TK = ("term", "source", "en", "english", "src", "original", "原文", "术语", "英文")
+    TV = ("translation", "target", "zh", "chinese", "tgt", "译名", "译文", "中文", "preferred", "required")
+
+    def take(v):
+        if isinstance(v, dict):
+            k1 = next((v[k] for k in TK if isinstance(v.get(k), str)), None)
+            v1 = next((v[k] for k in TV if isinstance(v.get(k), str)), None)
+            if k1 and v1:
+                g[k1.strip()] = v1.strip()
+                return
+            for k, x in v.items():
+                if isinstance(x, str) and x.strip():
+                    g[str(k).strip()] = x.strip()
+                elif isinstance(x, (dict, list)):
+                    take(x)
+        elif isinstance(v, list):
+            for x in v:
+                if isinstance(x, str):
+                    g.update(parse_glossary_text(x, colon=True))
+                else:
+                    take(x)
+        elif isinstance(v, str):
+            g.update(parse_glossary_text(v, colon=True))
+
+    def walk(o, path=""):
+        if isinstance(o, dict):
+            for k, v in o.items():
+                pk = path + "/" + str(k)
+                if re.search(r"gloss|termin|术语|词表|词汇表", str(k), re.I):
+                    n0 = len(g)
+                    take(v)
+                    src.append("case.json:%s (%d terms)" % (pk, len(g) - n0))
+                else:
+                    walk(v, pk)
+        elif isinstance(o, list):
+            for i, v in enumerate(o):
+                walk(v, "%s[%d]" % (path, i))
+    if case:
+        walk(case)
     if re.search(r"术语|glossary|terminolog", task_txt or "", re.I):
         pairs = parse_glossary_text(task_txt)
         if pairs:
@@ -637,11 +718,11 @@ def check_segment(seg, tgt, direction, gloss, note=""):
             alts = [x.strip() for x in re.split(r"[/|；;]", tr) if x.strip()]
             if not any(x in tgt or x.lower() in tgt.lower() for x in alts):
                 ck.append("%s: glossary term '%s' must be rendered as '%s'" % (sid, term, tr))
-    # table header cells
-    if seg["kind"] == "table_header":
+    # table header / body cells
+    if seg["kind"] in ("table_header", "table_body"):
         nc = len([x for x in tgt.split("|")])
         if nc != seg.get("cells"):
-            ck.append("%s: table header has %s cells, translation has %d (keep ' | ' between cells)" % (sid, seg.get("cells"), nc))
+            ck.append("%s: table %s has %s cells, translation has %d (keep ' | ' between cells, same order)" % (sid, "header" if seg["kind"] == "table_header" else "body text", seg.get("cells"), nc))
     return ck, rv
 
 
@@ -696,7 +777,7 @@ def parse_batch(path):
             return out, ["%s is not valid JSON (%s); use the '### id' text format instead" % (path, e)]
     cur, buf, note = None, [], []
     for line in txt.splitlines():
-        m = re.match(r"^#{2,4}\s*\[?([\w.\-]+)\]?\s*$", line.strip())
+        m = re.match(r"^#{2,4}\s*\[?([\w.\-]+(?::[\w.\-]+)?)\]?\s*$", line.strip())
         if m:
             if cur:
                 out[cur] = {"t": "\n".join(buf).strip(), "note": " ".join(note).strip()}
@@ -766,10 +847,20 @@ def render_batch(plan, store, gloss, nbatch_chars):
 # commands
 # ---------------------------------------------------------------------------
 
+def case_task_text(case, task_path):
+    """The case's own task: case.json, plus task.md only when it is specific to this case (not the generic topic statement)."""
+    t = C.task_text(case, None)
+    if task_path and os.path.isfile(task_path):
+        md = open(task_path, encoding="utf-8", errors="replace").read()
+        if md.strip() and not C.GENERIC_TASK_MD_RE.search(md):
+            t += "\ntask.md:\n" + md
+    return t
+
+
 def cmd_init(a):
     st, docs = load_state(a.state)
     case, _ = C.load_case(st["case_path"]) if os.path.isfile(st["case_path"]) else ({}, None)
-    ttxt = C.task_text(case, st.get("task_path"))
+    ttxt = case_task_text(case, st.get("task_path"))
     segs, kept = [], []
     for d in docs:
         s, k = build_segments(d, os.path.basename(d["source"]["file"]), a)
@@ -1007,7 +1098,19 @@ def cmd_build(a):
             t.write("*%s*  <!-- %s -->\n\n" % (txt, s["id"]))
         elif s["kind"] == "table_header":
             cells = [x.strip() for x in txt.split("|")]
-            t.write("| %s |\n|%s|\n\n" % (" | ".join(cells), "---|" * len(cells)))
+            t.write("| %s |\n|%s\n" % (" | ".join(cells), "---|" * len(cells)))
+            obj = next((o for d in docs for o in d.get("tables", []) if o["id"] == s.get("object")), None)
+            bseg = next(((s2, e2) for s2, e2, _c2, _r2 in rows if s2["id"] == (s.get("object") or "") + ".body"), (None, None))
+            tr_map = {}
+            if bseg[0] and bseg[1]:
+                tr_map = dict(zip([x.strip() for x in bseg[0]["src"].split("|")], [x.strip() for x in bseg[1]["t"].split("|")]))
+            for row in ((obj or {}).get("matrix") or [])[int((obj or {}).get("header_rows") or 1):]:
+                vals = [tr_map.get(str(c or "").strip().replace("|", "/"), str(c or "").strip()) for c in row]
+                vals = (vals + [""] * len(cells))[:max(len(cells), len(vals))]
+                t.write("| %s |\n" % " | ".join(v.replace("|", "/") for v in vals))
+            t.write("\n")
+        elif s["kind"] == "table_body":
+            continue  # rendered inside the table above
         else:
             t.write("%s  <!-- %s -->\n\n" % (txt, s["id"]))
     with open(os.path.join(od, "translation.md"), "w", encoding="utf-8") as fh:
@@ -1180,7 +1283,7 @@ def cmd_build(a):
             elif re.search(r"gloss|term|术语", low):
                 srcf = "glossary.csv"
             elif re.search(r"qa|check|verif|核验", low):
-                srcf = "qa_checklist.md"
+                srcf = "qa_report.json" if low.endswith(".json") else "qa_checklist.md"
             elif re.search(r"transl|译文|zh|chinese|english|target|output", low) and low.endswith((".md", ".txt")):
                 srcf = "translation.md"
         if not srcf:
@@ -1189,7 +1292,18 @@ def cmd_build(a):
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         if dst.lower().endswith(".csv") and srcf != "glossary.csv":
             continue
-        shutil.copyfile(os.path.join(od, srcf), dst)
+        srcp = os.path.join(od, srcf)
+        if dst.lower().endswith(".json") and not srcf.endswith(".json"):  # a JSON file was asked for: write real JSON, not a copy of .jsonl/.csv/.md
+            if srcf.endswith(".jsonl"):
+                obj = [json.loads(x) for x in open(srcp, encoding="utf-8") if x.strip()]
+            elif srcf.endswith(".csv"):
+                obj = list(csv.DictReader(open(srcp, encoding="utf-8")))
+            else:
+                obj = OrderedDict([("checks", checks), ("file", srcf), ("text", open(srcp, encoding="utf-8").read())])
+            with open(dst, "w", encoding="utf-8") as fh:
+                json.dump(obj, fh, ensure_ascii=False, indent=1)
+        else:
+            shutil.copyfile(srcp, dst)
         copied.append(os.path.relpath(dst, out_root))
     if copied:
         print("copied for the contract: %s" % ", ".join(copied))

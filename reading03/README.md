@@ -58,21 +58,26 @@ python3 标准库即可运行。有 PyMuPDF（推荐）、pdfplumber、poppler-u
 ### 0. Agent 端到端对照：基础 Agent vs 加载本 Skill（`bench/agent_sim/`）
 按题面复现运行约定：Skill 只读挂载，预算 64 次请求 / 900 s / 16384 token，容器断网，模型 deepseek-v4.1-flash。3 个模拟案例分别是：英译中带给定术语表（Attention 摘要与第 1–3 节）、中译英全文（合成的中文材料学论文）、长文分段翻译（ResNet 摘要与第 1–3 节，约 1.7 万字符）。检查项是我们从原文核对出的引用标记、数字、术语、否定、标题与题注、段落定位，只统计中文上下文中的引用和数字，所以回显的原文不算已翻译。不是平台白板。
 
+v1.1 代码，base 与 skill 同一批次（2026-11-30）、每种条件 2 次、同一检查脚本：
+
 | 案例 | 条件 | 内容检查 | 平均请求数 | 平均用时 |
 |---|---|---|---|---|
-| sim-a 英译中 + 给定术语表 | base | 90% | 54.5 | 620 s |
-| | **skill** | **100%** | **28.0** | **234 s** |
-| sim-b 中译英全文 | base | 89% | 59.5 | 699 s |
-| | **skill** | **100%** | **29.5** | **217 s** |
-| sim-c 长文分段 | base | 89% | 58.0 | 652 s |
-| | **skill** | **100%** | **27.0** | **213 s** |
+| sim-a 英译中 + 给定术语表 | base | 19/20 | 58.0 | 806 s |
+| | **skill** | **20/20** | **32.5** | **302 s** |
+| sim-b 中译英全文 | base | 16/18 | 42.5 | 621 s |
+| | **skill** | **18/18** | **18.0** | **141 s** |
+| sim-c 长文分段 | base | 16/18 | 50.0 | 729 s |
+| | **skill** | **18/18** | **23.0** | **242 s** |
+| 合计 | base | 51/56 | 50.2 | 719 s |
+| | **skill** | **56/56** | **24.5** | **228 s** |
 
-- skill 的 6 次运行全部是段落 100% 覆盖（57/57、20/20、56/56），遗留 CHECK 为 0，术语表 27–38 个术语**全文一致**。每次运行中途 save 都抓到过 1–3 处问题（数字、引用、术语或否定），Agent 都在下一批中改正了。
-- base 的 6 次都缺段落级定位（整块译文，无法逐段回查）；请求数约为 skill 的 2 倍，用时约为 3 倍，有 1 次用满了 64 次请求。
+- skill 的 6 次运行全部是段落 100% 覆盖、遗留 CHECK 为 0；sim-c 中原文的 60 × 10<sup>4</sup> 译为"60 × 10^4 次迭代"（v1.0 的一次运行译成了"60 × 104"，文本层丢了上标）；sim-a 的表 1 译出表头和行名，完整写回译文。
+- base 的 6 次中 5 次缺段落级定位（整块译文，无法逐段回查）；请求数约为 skill 的 2 倍，用时约为 3 倍。
+- v1.0 的同类对照（11-29）：base 82–90%，skill 100%（见 RESULTS.md）。
 - 逐次明细见 `bench/agent_sim/RESULTS.md`。复现命令：`DEEPSEEK_API_KEY=... DEEPSEEK_BASE_URL=... bench/agent_sim/run_matrix.sh deepseek-v4.1-flash 2 6 skill base`。
 
 
-### 翻译层自检（`bench/make_trans_cases.py` + `bench/trans_selftest.py`）：82/82 PASS
+### 翻译层自检（`bench/make_trans_cases.py` + `bench/trans_selftest.py`）：88/88 PASS
 - **单元测试**：20 条核验规则，每条都验证"正确译文不报、错误译文必报"，涵盖数字、编造数字、英文数词、千分位、引用、标识符、否定、上下限、可能性、近似、唯一性、图表编号、未翻译、漏译、序数、作者名、中译英各项、术语表、表头单元格，以及从任务文字中解析术语表。
 - **端到端测试**：用 xelatex 合成两篇论文，英文 GNN 论文做英译中、中文电解质论文做中译英，各走一遍 run_case → init → save → build。期望结果：方向识别正确、参考文献保留原文、0 个 CHECK、status=success、契约字段全部填写（含中文字段名）、契约文件已复制、对齐记录逐段带定位、译文保留标题层级。然后用改坏的批次（改数字、删否定或上限、违反术语表、漏一段）验证每一项都被抓到，并且 status 降为 partial。
 ```bash
@@ -102,4 +107,4 @@ save 会打印本批的 `CHECK` / `REVIEW` 和进度；build 打印 `translation
 - 示例（示意，不是正式案例结果，取自本地模拟中 sim-a 的 skill 运行）：`examples/case.example.json`（输入）、`batch.example.md`（Agent 写的批次文件）、`bilingual.example.md`（双语对照节选）、`alignment.example.jsonl.txt`（逐段对齐，JSONL 内容）、`glossary.example.csv`、`qa_checklist.example.md`。
 
 ## 维护信息
-版本 translate.py 1.0（2026-11）；解析层基于 scientific-pdf-parser v1.3，并含阅读10 的修复（中文正文中的"表 N 列出…"不再被当作表题）。仓库：见 `GITHUB_URL.txt`。
+版本 translate.py 1.1（2026-11-30）。1.1：case.json 中任意层级的术语表（字典、对象列表、`term=译名` 文本）都能读到（1.0 只读到字符串，字典形式的术语表会被整个丢掉）；术语表文本中的英文/混合译名（`BLEU=BLEU`、`softmax function=softmax 函数`）和 Markdown 表格词表、带 BOM 的 CSV；术语匹配不区分单复数；原文上标/下标保留为 `10^4`、`d_k`，词后的脚注号为 `[^2]`（1.0 用文本层，`10⁴` 变成 `104`）；表格正文中的文字单元格（行名、方法名）作为 `table-N.body` 翻译并写回完整表格，修正 Markdown 分隔行；契约要求 `.json` 文件时写出合法 JSON；'不同''未来''非常'等不再算否定；多文档段号（`file:id`）；翻译方向只按本案例任务判断；平铺写法的契约（含 `result` 字段）不再解析成零个字段。1.0（2026-11）解析层基于 scientific-pdf-parser v1.3，并含阅读10 的修复（中文正文中的"表 N 列出…"不再被当作表题）。仓库：见 `GITHUB_URL.txt`。

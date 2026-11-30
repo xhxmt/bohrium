@@ -24,8 +24,8 @@ python3 $T init                      # 任务只要求部分内容时加 --secti
 ```
 - 翻译方向按任务文字判断（英译中 / 中译英），判断不出时按原文语言自动选；也可以用 `--direction en-zh|zh-en` 指定。
 - 默认保留原文、不翻译的内容：参考文献列表（任务要求翻译时加 `--include-refs`）、作者与单位（`--include-front`）、行间公式。
-- 任务或 case 给了术语表时（文字中的 `attention=注意力`、case.json 字段、或 /input 下的 glossary/术语 文件），会自动锁定，init 中显示为 `GLOSSARY GIVEN`。
-- init 会列出候选术语。随后写 `/app/work/tr/glossary.json`，包含 15–40 个领域术语，格式为 `{"self-attention": "自注意力", "BLEU": "BLEU", ...}`：缩写和模型名写成与原文相同表示保留，多个可接受的译名用 `/` 分隔。题目给的术语表优先，不要改动。写完后**在同一轮**运行 `python3 $T next`。
+- 任务或 case 给了术语表时（文字中的 `attention=注意力`、case.json 中任意层级的 glossary/terminology/术语 字段（字典或对象列表）、或 /input 下的 glossary/术语 文件，含 CSV、JSON、Markdown 表格），会自动锁定，init 中显示为 `GLOSSARY GIVEN`。**先核对 GLOSSARY GIVEN 的条数是否与题目给的一致**，不一致就把漏掉的条目补进 glossary.json。
+- init 会列出候选术语。随后写 `/app/work/tr/glossary.json`，只收本文实际反复出现的 10–30 个领域术语（init 的候选里有出现次数），不要锁定 value、key、model 这类普通词，也不要收原文里没有的词，格式为 `{"self-attention": "自注意力", "BLEU": "BLEU", ...}`：缩写和模型名写成与原文相同表示保留，多个可接受的译名用 `/` 分隔。题目给的术语表优先，不要改动。写完后**在同一轮**运行 `python3 $T next`。
 
 **第 3 步：逐批翻译（每批一轮：写文件 + save）**
 `next` / `save` 每次打印一批原文段落，附带段号、类型、所在章节、页码、需要保留的元素（`keep:`）、本批适用的术语，以及上一段的译文（作为上下文）。把这一批的译文写进 `/app/work/tr/batch-NN.md`：
@@ -37,7 +37,10 @@ python3 $T init                      # 任务只要求部分内容时加 --secti
 表 2：……
 ### table-2.header
 模型 | BLEU / 英德 | 训练成本 (FLOPs)
+### table-2.body
+本文方法 | 基线（无预训练）
 ```
+`table-N.body` 是表格正文中的文字单元格（行名、方法名、单位说明），按原顺序逐格翻译、用 ` | ` 分隔、格数不变；数字和公式单元格不在其中，build 会把译文填回整张表。
 然后在**同一轮**运行 `python3 $T save /app/work/tr/batch-NN.md`。save 会立即核验这一批（打印 `CHECK:` / `REVIEW:`），并打印下一批。
 - `CHECK` 必须修正：把改好的 `### 段号` 条目放在下一批文件的开头一起 save，后保存的会覆盖先保存的。`REVIEW` 是提示，确认无误就可以不改。
 - 每批只译打印出来的那些段，必须**逐句全译**，不能概括、合并或跳过。段号照抄，不要自己编。
@@ -47,13 +50,14 @@ python3 $T init                      # 任务只要求部分内容时加 --secti
 python3 $T build
 ```
 做全局检查（覆盖率、术语一致、重复译文），写出 `/app/output/translation/`（`bilingual.md` 双语对照、`translation.md` 纯译文（保留标题层级，公式原样插回）、`alignment.jsonl` 逐段对齐、`glossary.csv`、`qa_checklist.md` 人工确认清单、`qa_report.json`），按字段名把结果映射到契约字段，复制契约要求的文件，并运行 finalize 生成 `/app/output/result.json`。
-- **build 没有 CHECK 就收尾**，直接给最终回复。不要再另写报告、渲染 PDF，也不要手改 result.json。
+- **build 没有 CHECK 就收尾**，直接给最终回复。不要再另写 README、报告、evidence 索引，不要渲染 PDF，也不要手改 result.json；契约要求的文件 build 已按名称写出（`.json` 文件写成合法 JSON）。
 - 有 CHECK 时，按第 3 步写一个修正批次并 save，再 build 一次。最多修 2 轮，改不了的写进 `/app/work/tr/status.json` 的 `uncertainties`。
 - 契约字段显示 `NOT MAPPED` 时，在 `/app/work/tr/status.json` 里写 `{"fields": {"字段名": 值}}`，再 build。status.json 还可以写 `"status"`、`"status_reason"`、`"uncertainties"`、`"not_reported"`。
 - **不要阅读脚本源码**：规则都写在本文件里，CHECK 行会说明该怎么改。
 
 ## 翻译规则（脚本按这些规则核验）
 - **完整**：每个段号都要有译文，逐句对应，不增不减。读不出的残缺文字（如 OCR 乱码）写 `[未译] 原因`，并在 note 中说明。
+- **上标、下标与脚注号**：原文中的 `10^4`（10 的 4 次方）、`d_k`、`x^2` 照原样写（不要写成 104、dk）；`[^2]` 是脚注号，照抄在相同位置。
 - **数字与单位**：所有数字照抄（`12,500` 可以写成 `12500`，不要换算单位或改写成"1.25 万"），单位保留原样（mS/cm、°C、FLOPs）。原文用英文单词写的数（twelve）可以写成阿拉伯数字。
 - **引用与编号**：`[12]`、`[3, 5]` 原样保留，作者引用中的人名保留拉丁字母（`Smith 等 [4]`）。`Table 2` 译为 `表 2`，`Fig. 3` 译为 `图 3`，`Eq. (1)` 译为 `式 (1)`，`Section 3.2` 译为 `第 3.2 节`（中译英时反过来）。章节编号保留。
 - **名称**：模型名、数据集名、带数字的型号（ResNet-152、P100、WMT 2014、LiFePO4）以及符号和变量（d_k、x1）原样保留。缩写首次出现时可以写成"图神经网络（GNN）"。

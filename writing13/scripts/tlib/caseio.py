@@ -163,10 +163,18 @@ def contract_fields(val):
         props = val.get("properties") if isinstance(val.get("properties"), dict) else None
         req = val.get("required") if isinstance(val.get("required"), list) else None
         flds = None
+        flat = any(x in val for x in ("case_id", "caseId", "status"))  # {"case_id": ..., "status": ..., "result": "..."} lists fields itself
         for k in ("fields", "required_fields", "keys", "result_fields", "result.json", "result_json", "result",
                   "schema"):
             if k in val:
-                flds = val[k]
+                v = val[k]
+                if flat and k in ("result", "schema", "result.json", "result_json", "keys"):
+                    continue
+                if isinstance(v, str) and k not in ("fields", "required_fields", "result_fields"):
+                    continue  # a description of one field, not a field list
+                if isinstance(v, dict) and set(v) <= {"type", "description", "items", "desc", "example", "format", "enum"}:
+                    continue
+                flds = v
                 break
         if props:
             fields = list(props.keys())

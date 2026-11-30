@@ -52,16 +52,16 @@ python3 bench/texbuild_selftest.py        # 列格式解析、日志解析、错
 
 ## 本地对照（基础 Agent vs 加载本 Skill）
 
-自建的 3 个模拟工程（修复无法编译的工程、迁移到本地学位论文模板、公式与宽表规范化），deepseek-v4.1-flash，预算与题面相同，每种条件 2 次；检查时在宿主机上把交付的工程复制到新目录、用 latexmk 独立重新编译：
+自建的 3 个模拟案例（修编译错误、中文学位论文模板迁移、公式与宽表格清理），deepseek-v4.1-flash，预算与题面相同（64 次请求 / 900 s / 16384 token），v1.1 代码，base 与 skill 用同一检查脚本、每种条件 2 次：
 
 | | base | 加载本 Skill |
 |---|---|---|
-| 检查项通过 | 54/60 | **58/60** |
-| 用缩放/保留 `$$` 等方式"编过"、漏改模板章节层级 | 4 次 | 0 次 |
-| 平均请求数 | 58.0（3 次用满 64 次） | 31.5 |
-| 平均用时 | 614 s | 304 s |
+| 检查项通过 | 46/52（1 次没有交出 result.json，只记 2 项） | **60/60** |
+| 用满 64 次请求或 900 s | 6 次中 6 次 | 0 次 |
+| 平均请求数 | 63.3 | **25.8** |
+| 平均用时 | 762 s | **223 s** |
 
-逐次记录、检查项定义和局限见 `bench/agent_sim/RESULTS.md`。这些是自建的模拟工程和打分脚本，不是组织方的正式案例或白板。
+sim-c 的 skill 数字来自 SKILL.md 加入"宽表格按固定顺序试、看 build 的 overfull 宽度"之后的重跑（之前同一代码 20/20 但平均 50 次请求，Agent 自写脚本反复测量表格宽度）。逐次记录见 `bench/agent_sim/RESULTS.md`，`bench/agent_sim/run_matrix.sh` 可复现。这些是自建模拟案例和检查脚本，不是组织方的正式案例或白板。
 
 ## 目录
 ```
@@ -83,7 +83,9 @@ bench/agent_sim/             本地对照模拟：工程生成、harness、打�
 
 ## 维护
 
-- 版本：texbuild.py 1.0（2026-11）。新增错误类别：`ERR_RULES`；新增警告：`WARN_RULES`；新增 lint 规则：`lint_project`。
+- 版本：texbuild.py 1.1（2026-11-30）。
+  - 1.1：输入中没有完整主 `.tex`（只有 Markdown/Word/PDF 草稿、模板 .cls、片段或坏文件）时不再判失败，scan 列出材料，Agent 写出主文件后 build/lint/final 自动找到它（此前 final 会崩溃）；`\graphicspath` 解析（此前恒为空，所有图都报缺失）；`\import` 路径；biblatex `backend=` 只从宏包选项读取；`max_print_line=10000` 避免日志折行漏报；bibtex/biber 与 xdvipdfmx 的错误进入错误列表；natbib 的未定义文献提示也触发重编译；lint 支持 `\newcolumntype`/dcolumn/`P{}` 列、表格内嵌套环境与 `\makecell`、子图标签；契约字段 `sources` 取 plan.json 的来源映射、`artifacts/outputs` 取输出清单；Agent 自己写的契约文件不再被覆盖；平铺写法的契约（含 `result` 字段）不再解析成零个字段；案例专属的 task.md 并入任务。自测 22 → 28 项。
+新增错误类别：`ERR_RULES`；新增警告：`WARN_RULES`；新增 lint 规则：`lint_project`。
 - 问题与改进：GitHub 仓库 issue（链接见 `GITHUB_URL.txt`）。
 
 示例与测试工程是为本 Skill 编写的合成工程。

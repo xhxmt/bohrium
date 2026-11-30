@@ -117,6 +117,42 @@ def main():
         diff = open(os.path.join(base, "out", "changes.diff")).read()
         t("final: diff vs original", "-\\usepackage{amsmth}" in diff and "+\\usepackage{amsmath}" in diff)
         t("final: contract fields mapped", all(res.get(k) for k in ("fixed_source", "pdf", "build_log", "fixes", "uncertainties")), {k: bool(res.get(k)) for k in res})
+    # v3 regressions
+    t("count_columns: custom / dcolumn / P{} column types", [T.count_columns(x) for x in ("l*{5}{Y}", "lD{.}{.}{2.2}P{2cm}c")] == [6, 4])
+    g = os.path.join(root, "g")
+    os.makedirs(os.path.join(g, "figs"))
+    open(os.path.join(g, "figs", "curve.pdf"), "w").write("x")
+    open(os.path.join(g, "main.tex"), "w").write("\\documentclass{article}\\usepackage{graphicx}\\usepackage[backend=bibtex]{biblatex}\\graphicspath{{figs/}{imgs/}}\n"
+                                               "\\begin{document}NCCL backend=nccl here. \\includegraphics{curve}\\end{document}\n")
+    f = T.project_facts(os.path.join(g, "main.tex"), g)
+    t("graphicspath honoured; biblatex backend only from its options", f["missing_graphics"] == [] and f["bibtool"] == "bibtex", (f["missing_graphics"], f["bibtool"]))
+    sys.path.insert(0, os.path.join(SCRIPTS))
+    from tlib import caseio as CI  # noqa: E402
+    t("flat contract with a 'result' field keeps all fields", CI.contract_fields({"case_id": "string", "status": "string", "result": "summary", "sources": "array"}) == ["case_id", "status", "result", "sources"])
+    # no main .tex: write it from a Markdown draft
+    d2 = os.path.join(root, "n", "in")
+    os.makedirs(d2)
+    open(os.path.join(d2, "draft.md"), "w").write("# Title\n\nWe reach 41.3 points.\n")
+    json.dump({"case_id": "nm", "task": "Write draft.md as a LaTeX article and compile it.",
+               "output_contract": {"case_id": "string", "status": "string", "result": "summary", "sources": "array", "artifacts": "object", "files": ["sources.md"]}},
+              open(os.path.join(d2, "case.json"), "w"))
+    b2 = os.path.join(root, "n")
+    out = run(b2, "scan", "--input", d2, "--case", os.path.join(d2, "case.json"), "--task-md", "/x")
+    r0 = json.load(open(os.path.join(b2, "out", "result.json")))
+    t("scan without a main .tex: partial, materials listed, no crash", "NO MAIN DOCUMENT" in out and "draft.md" in out and r0["status"] == "partial", out[-600:])
+    if have_tex:
+        src2 = os.path.join(b2, "work", "tex", "src")
+        open(os.path.join(src2, "main.tex"), "w").write("\\documentclass{article}\n\\begin{document}\n\\section{Title}\nWe reach 41.3 points.\n"
+                                                       "\\begin{figure}[tbp]\\centering\n\\begin{minipage}{.4\\linewidth}\\rule{1cm}{1cm}\\label{fig:a}\\end{minipage}\n\\caption{C.}\\label{fig:m}\n\\end{figure}\n"
+                                                       "\\end{document}\n")
+        os.makedirs(os.path.join(b2, "out"), exist_ok=True)
+        open(os.path.join(b2, "out", "sources.md"), "w").write("# Sources\n41.3 <- draft.md line 3\n")
+        json.dump({"sources": [{"item": "41.3", "origin": "draft.md:3", "used_at": "main.tex:4"}]}, open(os.path.join(b2, "work", "tex", "plan.json"), "w"))
+        f2 = run(b2, "final")
+        r2 = json.load(open(os.path.join(b2, "out", "result.json")))
+        t("final finds the new main file and compiles", os.path.exists(os.path.join(b2, "out", "main.pdf")) and "Traceback" not in f2, f2[-800:])
+        t("contract: sources from plan.json, artifacts = outputs map, all fields kept", isinstance(r2.get("sources"), list) and isinstance(r2.get("artifacts"), dict) and "result" in r2, {k: type(v).__name__ for k, v in r2.items()})
+        t("contract file written by the agent is not overwritten", open(os.path.join(b2, "out", "sources.md")).read().startswith("# Sources"))
     print("\n%d/%d passed (%s)" % (sum(RES), len(RES), root))
     return 0 if all(RES) else 1
 
