@@ -53,3 +53,7 @@ python3 make_cases.py TASK_MD
 export DEEPSEEK_API_KEY=... DEEPSEEK_BASE_URL=...
 ./run_matrix.sh deepseek-v4.1-flash 2 6 skill base
 ```
+
+## v4 (2026-12-01, skill only, deepseek-v4.1-flash, 2 reps)
+
+Run 1201-0724: sim-a 22/22, sim-b 19/20, sim-c 20/20 = 61/62; requests 26.5 / 24.0 / 34.5, time 182 / 171 / 228 s. Output of sim-a grows from ~850 to 1355-1699 words with 6 references (title-only Performer cited as see-also) and an in-text comparison table (Table 1). The one miss (sim-b r1 evidence map) was a pointer string in plan.json `fields` overriding the build's contract field; fixed in introkit 1.3 (build content is kept, the pointer goes to `field_notes`). check.py: `section()` now includes sub-headings (### 2.1 ...) under Related Work, which had made a grouped related work look ungrouped.

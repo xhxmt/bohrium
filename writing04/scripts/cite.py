@@ -1095,6 +1095,20 @@ def cmd_build(a):
         analyse(st, fm2, fs)
     G, gmap = st["groups"], st["gmap"]
     byid = {r["id"]: r for r in st["records"]}
+    why = {}
+    for key in ("merge", "keep_separate"):
+        for x in as_list(plan.get(key)):
+            if isinstance(x, dict) and (x.get("basis") or x.get("reason")):
+                ids = as_list(x.get("ids"))
+                for i in ids:
+                    for j in ids:
+                        if i != j:
+                            why[(key, i, j)] = str(x.get("basis") or x.get("reason"))
+    for x in st["pair_log"]:
+        if x.get("rule") == "USER":
+            r = why.get(("merge" if x["decision"] == "merge" else "keep_separate", x["a"], x["b"]))
+            if r:
+                x["basis"] = ("merged by agent decision: " if x["decision"] == "merge" else "kept separate by agent decision: ") + r
     # 2. metadata fixes
     meta_changes = []
     for key, fx in (plan.get("fix") or plan.get("fixes") or {}).items() if isinstance(plan.get("fix") or plan.get("fixes"), dict) else []:
@@ -1413,13 +1427,14 @@ def cmd_build(a):
         renum.append(OrderedDict([("record", g), ("old_numbers", old_num.get(g, [])), ("new_number", None), ("label", None),
                                   ("reference", "REMOVED from list: no longer cited")]))
     dedup = [OrderedDict([("canonical", g["id"]), ("members", g["members"]),
-                          ("rules", [OrderedDict([("a", x["a"]), ("b", x["b"]), ("rule", x["rule"]), ("basis", x["basis"])])
-                                     for x in st["pair_log"] if x["decision"] == "merge" and x["a"] in g["members"] and x["b"] in g["members"]]),
+                          ("rules", uniq_rules([x for x in st["pair_log"] if x["decision"] == "merge" and x["a"] in g["members"] and x["b"] in g["members"]])),
                           ("fields_filled", g["filled"]), ("field_conflicts", g["conflicts"]),
                           ("sources", [byid[m].get("src") for m in g["members"] if m in byid])])
              for g in G.values() if len(g["members"]) > 1]
+    _sep = {frozenset((x["a"], x["b"])) for x in st["pair_log"] if x["rule"] == "USER"}
     kept_apart = [x for x in st["pair_log"] if x["rule"] in ("N1", "USER") and x["decision"] == "distinct"] + \
-                 [dict(x, decision="review") for x in st["reviews"]]
+                 [dict(x, decision="review") for x in st["reviews"]
+                  if gmap.get(x["a"], x["a"]) != gmap.get(x["b"], x["b"]) and frozenset((x["a"], x["b"])) not in _sep]
     # 8. self-check of the rendered manuscript
     verify_out = self_check(out_files.get("manuscript"), fmt, numeric, len([1 for _ in ref_lines]), style)
     for c in verify_out["checks"]:
@@ -1440,10 +1455,11 @@ def cmd_build(a):
     jdump(renum, os.path.join(od, "numbering_map.json"))
     changes = change_records(st, doc, plan, meta_changes, renum, dedup, out_files, style, files)
     jdump(changes, os.path.join(od, "change_log.json"))
-    write_report(st, quality, cmap, ref_lines, dedup, kept_apart, renum, meta_changes, out_files, os.path.join(od, "report.md"), G, style)
-    # 9. result.json
+    # 9. result.json (first: report.md lists the same open items)
     status, reason = write_result(st, case, case_path, plan, quality, cmap, ref_lines, dedup, kept_apart, renum, meta_changes,
                                   changes, out_files, checks, G, style)
+    write_report(st, quality, cmap, ref_lines, dedup, kept_apart, renum, meta_changes, out_files, os.path.join(od, "report.md"), G, style,
+                 open_items=st.get("_open_items"))
     # console summary
     print("plan files: %s | ops applied: %d" % (", ".join(os.path.basename(f) for f in files) or "(none)", ops))
     print("style: %s%s | citation points %d | references %d | inserted %d removed %d | works %d (%d duplicate groups) | uncited library records %d" % (
@@ -1598,7 +1614,7 @@ def write_manuscript(st, doc, live_blocks, render, ref_lines, numeric, style, su
             dpath = os.path.join(od, "%s_revised.docx" % base)
             M.write_min_docx(dpath, expanded)
             files["manuscript_docx"] = dpath
-            files.update(render_pdf(dpath, od))
+            files.update(render_pdf(dpath, od, expanded))
     elif fmt == "docx":
         d = M.Docx(ms["path"])
         for bid, b in doc.blocks.items():
@@ -1643,7 +1659,13 @@ def write_manuscript(st, doc, live_blocks, render, ref_lines, numeric, style, su
                 cur = d.insert_para_after(cur, t)
         d.save(out_path)
         files["manuscript"] = out_path
-        files.update(render_pdf(out_path, od))
+        try:
+            d2 = M.Docx(out_path)
+            dblocks = [("para", d2.para_text(p)[0], 0) for p in d2.paras]
+            dblocks = [b for b in dblocks if b[1].strip()]
+        except Exception:
+            dblocks = None
+        files.update(render_pdf(out_path, od, dblocks))
     return files
 
 
@@ -1718,9 +1740,14 @@ def reorder_docx(d, doc, blocks):
         parent.insert(pos + i, e)
 
 
-def render_pdf(path, od):
+def render_pdf(path, od, blocks=None):
+    """LibreOffice rendering of the output; without LibreOffice a PyMuPDF text-layout preview of the same content."""
     exe = shutil.which("soffice") or shutil.which("libreoffice")
     if not exe:
+        if blocks:
+            pdf = M.write_preview_pdf(os.path.splitext(os.path.join(od, os.path.basename(path)))[0] + "_preview.pdf", blocks)
+            if pdf:
+                return {"preview_pdf": pdf}
         return {"preview_note": None}
     try:
         subprocess.run([exe, "--headless", "--convert-to", "pdf", "--outdir", od, path], capture_output=True, timeout=120)
@@ -1821,7 +1848,25 @@ def md_cell(s):
     return str(s if s is not None else "").replace("|", "\\|").replace("\n", " ")
 
 
-def write_report(st, q, cmap, ref_lines, dedup, kept_apart, renum, meta, out_files, path, G, style):
+def uniq_rules(xs):
+    out, seen = [], set()
+    for x in xs:
+        k = x["rule"]
+        if k not in seen:
+            seen.add(k)
+            out.append(OrderedDict([("a", x["a"]), ("b", x["b"]), ("rule", x["rule"]), ("basis", x["basis"])]))
+    return out
+
+
+def uniq(xs):
+    out = []
+    for x in xs:
+        if x not in out:
+            out.append(x)
+    return out
+
+
+def write_report(st, q, cmap, ref_lines, dedup, kept_apart, renum, meta, out_files, path, G, style, open_items=None):
     L = ["# Citation management report", "",
          "Manuscript: `%s` (%s, sha256 %s). Library: %s." % (
              os.path.relpath(st["manuscript"]["path"], st["input"]) if st.get("manuscript") else "-", (st.get("manuscript") or {}).get("format"),
@@ -1829,12 +1874,18 @@ def write_report(st, q, cmap, ref_lines, dedup, kept_apart, renum, meta, out_fil
          "", "Target style: **%s**%s. Citation points: %d; references listed: %d; inserted %d, removed %d, kept %d." % (
              S.STYLES[style], " (superscript)" if q["superscript"] else "", q["citation_points"], q["references_listed"], q["inserted"], q["removed"], q["kept"]),
          "", "## Open items", ""]
-    for c in q["checks"]:
-        L.append("- %s" % c)
-    for r in q["reviews"]:
-        L.append("- %s" % r)
-    if not q["checks"] and not q["reviews"]:
+    oi = open_items or {}
+    sec = [("Checks (must fix)", q["checks"]),
+           ("Claims without a supporting record in the library (citation needed - author to supply a source or soften/delete the claim)",
+            ["%s: \"%s\" - %s" % (sid, strip_markers(sentence_text(st, sid) or "")[:160], why) for sid, why in q["evidence_insufficient"].items()]),
+           ("Entries that could not be verified against the library", oi.get("unverified") or []),
+           ("To confirm by the author", uniq(list(q["reviews"]) + list(oi.get("manual") or []))),
+           ("Other uncertainties", oi.get("other") or [])]
+    if not any(v for _k, v in sec):
         L.append("- none")
+    for title, items in sec:
+        if items:
+            L += ["**%s**" % title, ""] + ["- %s" % x for x in items] + [""]
     L += ["", "## Citation points (sentence -> record -> basis)", "", "| point | sentence id | sentence | record | no./label | change | verdict | basis |", "|-|-|-|-|-|-|-|-|"]
     for r in cmap:
         L.append("| %s | %s | %s | %s | %s | %s | %s | %s |" % (r["point"], r["sentence"], md_cell((r.get("sentence_text") or "")[:140]), r["record"], r["number"] or r["label"] or "",
@@ -1922,7 +1973,8 @@ def write_result(st, case, case_path, plan, q, cmap, ref_lines, dedup, kept_apar
             len(nc), ", ".join("%s->%s" % (r["sentence"], r["record"]) for r in nc[:12])))
     uncert = as_list(plan.get("uncertainties")) + ["open check: " + c for c in checks] + st["problems"]
     if not shutil.which("soffice") and not shutil.which("libreoffice") and (st.get("manuscript") or {}).get("format") in ("docx", "md", "txt"):
-        uncert.append("LibreOffice not available: no PDF preview rendered")
+        uncert.append("LibreOffice not available: the PDF/PNG preview is a text rendering of the revised manuscript, not a Word layout"
+                      if out_files.get("preview_pdf") else "LibreOffice not available: no PDF preview rendered")
     if q["not_in_library"]:
         uncert.append("references not in the provided library (existence not verifiable offline): %s" % ", ".join(q["not_in_library"]))
     for g in q["dropped_list_entries"]:
@@ -1934,8 +1986,13 @@ def write_result(st, case, case_path, plan, q, cmap, ref_lines, dedup, kept_apar
             uncert.append("list entry %s (%s) is no longer cited and was removed from the list" % (",".join(gg.get("list_members") or [g]), g))
     for sid, why in q["evidence_insufficient"].items():
         uncert.append("claim %s has no supporting record in the library: %s" % (sid, why))
+    uncert, manual = uniq(uncert), uniq(manual)
+    _unv = [u for u in uncert if re.search(r"not in the (provided )?library|could not be verified", u)]
     for x in as_list(plan.get("keep_separate")):
         uncert.append("records %s kept separate (similar but not the same version/work) - confirm if the task expects one entry" % " / ".join(as_list(x.get("ids") if isinstance(x, dict) else x)))
+    _ei = ["%s: %s" % (k, v) for k, v in q["evidence_insufficient"].items()]
+    st["_open_items"] = {"unverified": _unv, "manual": [m for m in manual if m not in q["reviews"] and m not in _ei],
+                         "other": [u for u in uncert if u not in _unv and not u.startswith("claim ") and not u.startswith("open check: ")]}
     vals = {
         "manuscript": OrderedDict([("file", rel(out_files.get("manuscript"))), ("word_copy", rel(out_files.get("manuscript_docx"))),
                                    ("preview_pdf", rel(out_files.get("preview_pdf"))), ("format", (st.get("manuscript") or {}).get("format")),
@@ -1950,7 +2007,7 @@ def write_result(st, case, case_path, plan, q, cmap, ref_lines, dedup, kept_apar
                                 ("csl_json", "references.csl.json"), ("formatted", "references_%s.txt" % style), ("library_dedup", "library_dedup.bib")]),
         "changes": changes, "sources": OrderedDict([("manuscript", st.get("manuscript")), ("library_files", st["lib_files"]),
                                                     ("full_texts", st["fulltexts"])]),
-        "manual": manual, "uncertainties": uncert, "metadata": meta,
+        "manual": uniq(manual), "uncertainties": uniq(uncert), "metadata": meta,
         "problem_refs": OrderedDict([("not_in_library", q["not_in_library"]),
                                      ("removed_citations", [r for r in cmap if r.get("change") == "removed"]),
                                      ("dropped_list_entries", q["dropped_list_entries"]),

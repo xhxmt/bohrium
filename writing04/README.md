@@ -100,7 +100,8 @@ bench/agent_sim/            本地对照模拟：案例生成、harness、打分
 
 ## 维护
 
-- 版本：cite.py 1.1（2026-11-30）。
+- 版本：cite.py 1.2（2026-12-01）。
+  - 1.2：report.md 的 Open items 与 result.json 一致——分为必须修的 CHECK、文献库中没有支持记录的论断（列出句子与原因）、无法核验的条目、需作者确认、其他不确定项，不再在仍有待确认项时写"none"；`merge` / `keep_separate` 可带 `basis`，合并理由写进 report.md 与 dedup_report.json；已由 agent 决定合并或分开的疑似重复不再列为待复核；同一组的合并规则与不确定项去重；没有 LibreOffice 时 build 用 PyMuPDF 生成同内容的 PDF/PNG 文字版预览（md 与 docx 稿件）。
   - 1.1：上标幂次（m²、10⁵、R² = …）、区间 [0, 1]、张量形状不再识别为引用；"名词（年份）"不再识别为叙述式引用（中文人名 2–3 字或带"等"）；正文中以普通段落写的"参考文献/References"（Word 加粗、纯文本稿）也能识别为文献表标题；"把 IEEE 改为 APA"这类任务取转换目标而不是当前格式；NoteExpress/EndNote 标签不再子串误配（Publisher→期号、Start Page→类型）；`\url`、`\kappa` 等 LaTeX 命令不再被当作重音；格式化文献条目解析：GB/T 首字母缩写作者、Nature 格式、DOI 中的数字不再当页码、APA 的 et al.；机构作者 `{World Health Organization}` 整体保留；带 arXiv 号的会议/期刊正式版不再算预印本；契约中"未核验/编造/悬空"类字段不再填入全部有效文献，`*_path` 字段给路径、`*_bibtex` 给 BibTeX 导出、`deliverables` 给输出清单；平铺写法的契约（含 `result` 字段）不再解析成零个字段；SKILL.md 明确不要创建 /app/submission、build 后不要手工重写 result.json。自测 56 → 66 项。
 - 1.0（2026-11）。新增格式：在 `citelib/styles.py` 中加一个 `fmt_*` 函数并登记到 `STYLES` 与 `format_ref`；新增去重规则：改 `citelib/dedup.py` 的 `compare` 并同步 `docs/RULES.md`。
 - 问题与改进：GitHub 仓库 issue（链接见 `GITHUB_URL.txt`）。

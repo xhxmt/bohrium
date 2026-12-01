@@ -5,6 +5,7 @@
 """
 import argparse
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -136,6 +137,25 @@ def main():
     write(base5, "## Introduction\n\nLong inputs are costly {{JUDGE}}.\n\n## Contributions\n\n- We reach 41.3 ROUGE-L {{O1#s2}}.\n")
     r5 = json.load(open(os.path.join(base5, "out", "result.json")))
     t("empty library -> partial", r5["status"] == "partial", r5["status"])
+    # v4: {{MATRIX}} -> comparison table in the text; an anchor opening a paragraph does not steal the previous full stop
+    mgood = good.replace("## Research Gap", "{{MATRIX}}\n\n## Research Gap")
+    mplan = {"groups": [{"name": "efficient attention", "dimension": "approach", "works": ["a2020", "b2021"]}], "not_cited": {"c2019": "title only"},
+             "matrix": {"dimensions": ["mechanism", "limitation"], "rows": {"a2020": {"name": "WinAttn", "mechanism": "window", "limitation": "tuning"},
+                                                                          "b2021": {"mechanism": "hashing"}, "this work": {"mechanism": "adaptive blocks"}}}}
+    b = write(base, mgood, mplan)
+    md = open(os.path.join(base, "out", "introduction.md")).read()
+    em = [json.loads(x) for x in open(os.path.join(base, "out", "evidence_map.jsonl"))]
+    t("{{MATRIX}} -> captioned table with numbered citations, own row, 'not reported' cells", "Table 1." in md and re.search(r"\| WinAttn \[\d\] \| efficient attention \| window \| tuning \|", md) and "| This work |" in md
+      and "not reported" in md and "{{" not in md and not any("MATRIX" in e["sentence"] for e in em), md[md.find("Table 1"):][:900])
+    b = write(base, good, mplan)
+    t("matrix in plan but no table in text -> REVIEW", "no comparison table in the text" in b, b[-600:])
+    t("anchor at paragraph start keeps previous full stop", "x.\n\n{{a#1}} y" == __import__("importlib").import_module("introkit").normalize_anchors("x.\n\n{{a#1}} y")
+      if os.path.dirname(IK) in sys.path or sys.path.insert(0, os.path.dirname(IK)) is None else False)
+    # a pointer string in plan.json "fields" does not replace a contract field the build fills
+    write(base, good, {"groups": [{"name": "efficient attention", "dimension": "approach", "works": ["a2020", "b2021"]}], "not_cited": {"c2019": "title only"},
+                       "fields": {"evidence_map": "见 evidence_map.jsonl", "uncertainties": ["kept"]}})
+    r4 = json.load(open(os.path.join(base, "out", "result.json")))
+    t("pointer string in plan fields does not replace build content", isinstance(r4.get("evidence_map"), list) and r4.get("uncertainties") == ["kept"], str(r4.get("evidence_map"))[:200])
     # PDF-only related work is not taken as own material
     have_pdf = shutil.which("pdftotext") is not None
     print("\n%d/%d passed (%s)" % (sum(RES), len(RES), root))

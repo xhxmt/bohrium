@@ -6,6 +6,7 @@ Every test builds its own small input; nothing here is an official case.
 """
 import argparse
 import json
+import glob
 import os
 import re
 import shutil
@@ -290,6 +291,25 @@ def main():
     t("build: citation inside a Markdown table renumbered with the text", "| ResNet | [2] |" in ot, ot[:900])
 
     # dangling left open -> CHECK + partial
+    # 1.2: report open items match result.json; agent's merge/keep_separate basis recorded; text preview without LibreOffice
+    plan3 = dict(plan, evidence_insufficient=[{"at": "P3#s1", "reason": "no record in the library supports this claim"}],
+                 uncite=plan["uncite"] + [{"at": "P3#s1", "marker": "[3]"}],
+                 keep_separate=[{"ids": ["he2016deep", "he2016identity"], "basis": "two different ECCV/CVPR papers"}],
+                 uncertainties=["u1", "u1"])
+    base3, _l, build3, res3 = e2e(root, "md3", files, dict(case, case_id="st-md3"), plan3)
+    rep3 = open(os.path.join(base3, "out", "report.md"), encoding="utf-8").read()
+    oi = rep3.split("## Open items")[1].split("## Citation points")[0]
+    t("report: unsupported claim listed in open items, marker-free", "P3#s1" in oi and "Deep learning has transformed recognition" in oi and "[3]" not in oi and "- none" not in oi, oi[:600])
+    dr3 = json.load(open(os.path.join(base3, "out", "dedup_report.json"), encoding="utf-8"))
+    t("dedup: agent basis kept for keep_separate", any("two different ECCV/CVPR papers" in str(x.get("basis")) for x in dr3["kept_apart_or_review"]), dr3["kept_apart_or_review"])
+    t("result: uncertainties de-duplicated", res3.get("uncertainties", []).count("u1") == 1, res3.get("uncertainties"))
+    try:
+        import fitz  # noqa: F401
+        have_fitz = True
+    except ImportError:
+        have_fitz = False
+    if have_fitz and not shutil.which("soffice"):
+        t("preview: PDF + PNG without LibreOffice", glob.glob(os.path.join(base3, "out", "*_preview*.png")) and glob.glob(os.path.join(base3, "out", "*.pdf")), os.listdir(os.path.join(base3, "out")))
     base2, _l, build2, res2 = e2e(root, "md2", files, dict(case, case_id="st-md2"), {"style": "gbt7714-numeric"})
     t("build: unresolved dangling -> CHECK + partial", "CHECK dangling" in build2 and res2.get("status") == "partial", build2[-400:])
 

@@ -722,3 +722,75 @@ def mark_sections(blocks):
             for b in tail:
                 b["kind"] = "ref"
     return blocks
+
+
+def write_preview_pdf(pdf_path, blocks, docx_path=None):
+    """Rendered PDF of the same blocks for visual inspection: LibreOffice (converts the .docx) when installed,
+    otherwise PyMuPDF's HTML layout (CJK via MuPDF's built-in fallback font). Returns the path or None."""
+    import shutil
+    import subprocess
+    out_dir = os.path.dirname(pdf_path) or "."
+    if docx_path and os.path.exists(docx_path) and (shutil.which("soffice") or shutil.which("libreoffice")):
+        try:
+            subprocess.run([shutil.which("soffice") or shutil.which("libreoffice"), "--headless", "--convert-to", "pdf",
+                            "--outdir", out_dir, docx_path], capture_output=True, timeout=120)
+            made = os.path.join(out_dir, os.path.splitext(os.path.basename(docx_path))[0] + ".pdf")
+            if os.path.exists(made):
+                if made != pdf_path:
+                    os.replace(made, pdf_path)
+                return pdf_path
+        except Exception:
+            pass
+    try:
+        try:
+            import pymupdf as fitz  # type: ignore
+        except ImportError:
+            import fitz  # type: ignore
+    except ImportError:
+        return None
+
+    def esc(s):
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+    def inline(text):
+        out = []
+        for piece, sup, it, bold in rich_pieces3(text):
+            h = esc(piece)
+            if sup:
+                h = "<sup>%s</sup>" % h
+            if it:
+                h = "<i>%s</i>" % h
+            if bold:
+                h = "<b>%s</b>" % h
+            out.append(h)
+        return "".join(out)
+    html = []
+    for kind, text, level in blocks:
+        if kind == "heading":
+            html.append("<h%d>%s</h%d>" % (min(max(level, 1), 4), inline(text), min(max(level, 1), 4)))
+        elif kind == "table":
+            rows = []
+            for ri, row in enumerate(text):
+                tag = "th" if ri == 0 else "td"
+                rows.append("<tr>%s</tr>" % "".join("<%s>%s</%s>" % (tag, inline(c), tag) for c in row))
+            html.append("<table>%s</table>" % "".join(rows))
+        else:
+            html.append("<p>%s</p>" % inline(re.sub(r"^[-*+]\s+", "• ", text)))
+    css = ("body{font-family:sans-serif;font-size:10.5pt;line-height:1.45} h1{font-size:15pt} h2{font-size:13pt} "
+           "h3,h4{font-size:11.5pt} p{margin:0 0 6pt 0;text-align:left} table{border-collapse:collapse;margin:4pt 0 8pt 0} "
+           "td,th{border:1px solid #444;padding:2px 4px;font-size:9pt}")
+    try:
+        story = fitz.Story(html="".join(html), user_css=css)
+        writer = fitz.DocumentWriter(pdf_path)
+        page = fitz.paper_rect("a4")
+        where = page + (56, 56, -56, -56)
+        more = 1
+        while more:
+            dev = writer.begin_page(page)
+            more, _ = story.place(where)
+            story.draw(dev)
+            writer.end_page()
+        writer.close()
+        return pdf_path
+    except Exception:
+        return None

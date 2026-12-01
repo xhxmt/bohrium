@@ -84,3 +84,7 @@ export DEEPSEEK_API_KEY=... DEEPSEEK_BASE_URL=...      # OpenAI 兼容端点
 | | 检查 | 平均请求 | 平均用时 |
 |---|---|---|---|
 | v2 skill | 64/64（sim-a 22/22、sim-b 20/20、sim-c 22/22） | 34.2 | 298 s |
+
+## v1.2 (2026-12-01, skill only, deepseek-v4.1-flash, 2 reps)
+
+Run 1201-0725: sim-a 22/22, sim-b 20/20, sim-c 21/22 = 63/64; requests 16.0 / 16.5 / 37.5, time 111 / 81 / 239 s. The miss: in one sim-c repetition the agent kept the CACM 2017 journal version of Krizhevsky et al. as canonical (task asks for the published version; both are published), so the author-date check for 2012 failed.

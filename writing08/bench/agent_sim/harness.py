@@ -139,7 +139,7 @@ def call_api(key, body, timeout):
                 return json.loads(r.read())
         except urllib.error.HTTPError as e:
             last = f"HTTP {e.code}: {e.read()[:500]!r}"
-            if e.code not in (429, 500, 502, 503, 504):
+            if e.code not in (429, 500, 502, 503, 504, 520, 522, 524):
                 break
         except Exception as e:  # network
             last = repr(e)

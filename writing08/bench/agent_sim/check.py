@@ -85,12 +85,18 @@ def contract_ok(res, case):
 
 
 def section(body, rx):
+    """Text under headings matching rx, including their sub-headings (until a heading of the same or a higher level)."""
     parts = re.split(r"^(#{1,4}\s.*)$", body, flags=re.M)
-    out, cur = [], None
+    out, lvl = [], None
     for p in parts:
-        if re.match(r"^#{1,4}\s", p or ""):
-            cur = p
-        elif cur and re.search(rx, cur, re.I):
+        m = re.match(r"^(#{1,4})\s", p or "")
+        if m:
+            n = len(m.group(1))
+            if lvl is not None and n <= lvl:
+                lvl = None
+            if lvl is None and re.search(rx, p, re.I):
+                lvl = n
+        elif lvl is not None:
             out.append(p)
     return "\n".join(out)
 

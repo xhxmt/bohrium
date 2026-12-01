@@ -40,7 +40,7 @@ MULTI = re.compile(r"\{\{\s*([^{}]+?[;,，；][^{}]+?)\s*\}\}")
 def normalize_anchors(t):
     """{{a#1; b#2}} -> {{a#1}} {{b#2}}; anchors written after the full stop move before it."""
     t = MULTI.sub(lambda m: " ".join("{{%s}}" % x.strip() for x in re.split(r"[;,，；]", m.group(1)) if x.strip()), t)
-    t = re.sub(r"([.。!?！？])((?:\s*\{\{[^{}]+\}\})+)", lambda m: m.group(2) + m.group(1), t)
+    t = re.sub(r"([.。!?！？])((?:[ \t]*\{\{(?!\s*(?:MATRIX|TABLE|比较表)\s*\}\})[^{}]+\}\})+)", lambda m: m.group(2) + m.group(1), t)
     return t
 NUM = re.compile(r"(?<![\w.])[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s?%)?")
 LIMIT = re.compile(r"\b(however|but|limit\w*|only|cannot|can not|fail\w*|does not|do not|not (?:yet )?(?:address|consider|scale|handle|support|generalize)|"
@@ -486,7 +486,11 @@ def cmd_build(a):
     top = min(levels) if levels else 1
     if levels.count(top) == 1 and any(l > top for l in levels):  # '# 引言' title over '## 3 研究空白' parts
         top = min(l for l in levels if l > top)
+    matrix_at = None
     for bi, blk in enumerate(blocks):
+        if MATRIX_PH.fullmatch(blk.strip()):
+            matrix_at = matrix_at or section
+            continue
         hm = re.match(r"^(#{1,4})\s+(.*)", blk.strip())
         if hm:
             title = hm.group(2)
@@ -614,6 +618,14 @@ def cmd_build(a):
             return S.intext([num[k] for k in ks], style)
         return S.intext([recs[k] for k in ks], style)
     body = ANCHOR.sub("", src)
+    if matrix_at:
+        tbl, tmiss = matrix_table(plan, alias, order, cards, st.get("lang"))
+        body = MATRIX_PH.sub(lambda _m: tbl, body, count=1)
+        body = MATRIX_PH.sub("", body)
+        if tmiss:
+            reviews.append("REVIEW comparison table: matrix rows for works not cited in the text were left out: %s" % ", ".join(tmiss))
+    elif (plan.get("matrix") or {}).get("rows") and any(r["section"] == "related" for r in emap) and not re.search(r"^\s*\|.*\|\s*$", src, re.M):
+        reviews.append("REVIEW related work has no comparison table in the text: put a line {{MATRIX}} where Table 1 should appear (built from plan.json 'matrix')")
     md = CITE_MD.sub(lambda m: render_cite(m), body)
     md = re.sub(r"[ \t]+([.,;:])", r"\1", md)
     md = re.sub(r"  +", " ", md)
@@ -729,6 +741,50 @@ def cmd_build(a):
     return 0
 
 
+POINTER = re.compile(r"^\s*(见|参见|详见|请见|see\b|refer to\b|cf\.)", re.I)
+MATRIX_PH = re.compile(r"\{\{\s*(?:MATRIX|TABLE|比较表)\s*\}\}")
+
+
+def matrix_table(plan, alias, order, cards, lang):
+    """plan.json 'matrix' -> Markdown comparison table (cited works only, in citation order) + caption."""
+    zh = lang == "zh"
+    mx = plan.get("matrix") or {}
+    groups = plan.get("groups") or []
+    dims = list(mx.get("dimensions") or []) or [d for d in OrderedDict((g.get("dimension"), 1) for g in groups if g.get("dimension"))]
+    rows = OrderedDict()
+    own = None
+    for k, v in (mx.get("rows") or {}).items():
+        if re.fullmatch(r"(?i)this[ _-]?(work|paper)|ours?|own|本文(工作|方法)?", str(k).strip()):
+            own = (k, v or {})
+        else:
+            rows[alias.get(k, k)] = v or {}
+    missing = [k for k in rows if k not in order]
+    keys = [k for k in order if k in rows]
+    gname = lambda k: "; ".join(g.get("name", "") for g in groups if k in [alias.get(x, x) for x in g.get("works", [])])  # noqa: E731
+    with_group = any(gname(k) for k in keys) and not any(re.search(r"group|分组|类别|路线", d, re.I) for d in dims)
+    na = "未报告" if zh else "not reported"
+    cell = lambda x: (re.sub(r"\s+", " ", str(x)).replace("|", "/").strip() or na) if x not in (None, "") else na  # noqa: E731
+
+    def label(k):
+        v = rows.get(k) or {}
+        name = v.get("name") or v.get("method") or v.get("名称")
+        if not name:
+            au = (cards[k]["record"].get("authors") or [""])[0]
+            sur = B.surname(au) if au else k
+            name = sur + ("等" if zh else " et al.") if len(cards[k]["record"].get("authors") or []) > 1 else sur
+        return "%s [@%s]" % (cell(name), k)
+    dims = [d for d in dims if d not in ("name", "method", "名称")] or ["—"]
+    head = ["工作" if zh else "Work"] + (["分组" if zh else "Group"] if with_group else []) + dims
+    lines = ["| " + " | ".join(cell(h) for h in head) + " |", "|" + "|".join("---" for _ in head) + "|"]
+    for k in keys:
+        lines.append("| " + " | ".join([label(k)] + ([cell(gname(k))] if with_group else []) + [cell(rows[k].get(d)) for d in dims]) + " |")
+    if own:
+        lines.append("| " + " | ".join([cell(own[1].get("name") or ("本文" if zh else "This work"))] + ([""] if with_group else []) + [cell(own[1].get(d)) for d in dims]) + " |")
+    cap = mx.get("caption") or (("**表 1** 相关工作在%s上的比较（各单元格依据所引文献的证据；“%s”表示来源材料中没有该信息）" % ("、".join(dims), na)) if zh else
+                                ("**Table 1.** Comparison of related work on %s. Entries follow the evidence of the cited works; \"%s\" means the source material does not state it." % (", ".join(dims), na)))
+    return cap + "\n\n" + "\n".join(lines), missing
+
+
 def num_in(tok, pool):
     t = re.sub(r"[,\s]", "", tok).rstrip("%")
     pool2 = re.sub(r"(?<=\d),(?=\d{3})", "", pool)
@@ -784,11 +840,14 @@ def write_result(st, case, case_path, plan, md_full, reflist, emap, q, out_files
     for f in fields:
         if f in ("case_id", "status", "status_reason"):
             continue
-        if f in user:
-            res[f] = user[f]
-            continue
         k = field_key(f)
         v = vals.get(k) if k else None
+        if f in user:
+            # a bare pointer ("见 evidence_map.jsonl", "see verification.md") must not replace content the build can fill itself
+            if not (v not in (None, "", [], {}) and isinstance(user[f], str) and POINTER.match(user[f])):
+                res[f] = user[f]
+                continue
+            res.setdefault("field_notes", OrderedDict())[f] = user[f]
         if v is None:
             res[f] = None
             print("contract: %s <- NOT MAPPED (give it in plan.json \"fields\")" % f)

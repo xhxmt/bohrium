@@ -38,7 +38,7 @@ $C read --find "residual 152 layers"   # 在摘要/全文中查找
  "move":   [{"from": "P4#s3", "to": "P4#s2", "refs": ["devlin2019bert"], "basis": "..."}],
  "remap":  {"devlin2019": "devlin2019bert", "[12]": "lecun2015deep"},
  "verify": [{"at": "P3#s4", "ref": "vaswani2017attention", "verdict": "partially_supports", "basis": "摘要支持'摒弃循环'，未支持'主导架构'"}],
- "merge": [["a", "b"], {"ids": ["x", "y"], "canonical": "x"}], "keep_separate": [["krizhevsky2012", "krizhevsky2017imagenet"]],
+ "merge": [{"ids": ["x", "y"], "canonical": "x", "basis": "同 DOI / 预印本与正式版…"}], "keep_separate": [{"ids": ["he2016deep", "he2016identity"], "basis": "同作者同年、题名不同的两篇论文"}],
  "fix": {"devlin2019bert": {"year": "2019", "basis": "文献库 DOI 10.18653/v1/N19-1423 对应 NAACL 2019"}},
  "edits": [{"op": "move_section", "target": "P6", "after": "P2"}, {"op": "replace", "at": "P6", "old": "三、", "new": "二、"},
            {"op": "delete_sentence", "at": "P5#s3"}, {"op": "insert_sentence", "after": "P5#s2", "text": "...", "refs": ["x"]},
@@ -56,12 +56,12 @@ $C read --find "residual 152 layers"   # 在摘要/全文中查找
 ```bash
 $C build
 ```
-输出 `CHECK`（必须修：悬空引用、未知记录 id、短语找不到、DOI 格式错误、输出稿件的编号自检失败、LaTeX 未定义引用）、`REVIEW`（逐条看：仍缺来源的论断句、依据缺失、核对结论为不支持、不在文献库中的条目、疑似重复、合并后字段冲突、目标格式缺少的字段）、`FIXED`。改 plan.json 再 build，最多 2 轮；处理不了的写进 `uncertainties`。**build 没有 CHECK、且没有 `NOT MAPPED` 的契约字段（有就在 plan.json `fields` 里给值）就收尾**：不要手工重写 result.json，不要自己写脚本画预览图或另做校验，不要另写报告文件（report.md、citation_map、change_log 已由 build 写出）。不要阅读脚本源码。
+输出 `CHECK`（必须修：悬空引用、未知记录 id、短语找不到、DOI 格式错误、输出稿件的编号自检失败、LaTeX 未定义引用）、`REVIEW`（逐条看：仍缺来源的论断句、依据缺失、核对结论为不支持、不在文献库中的条目、疑似重复、合并后字段冲突、目标格式缺少的字段）、`FIXED`。改 plan.json 再 build，最多 2 轮；处理不了的写进 `uncertainties`（只写脚本没有列出的事项：无支持记录的论断、不在库中的条目、缺失字段、预览方式等已由 build 自动列入 report.md 的 Open items 和 result.json，不要重复）。PDF/PNG 预览由 build 生成（有 LibreOffice 时渲染 Word，没有时生成同内容的文字版预览）。**build 没有 CHECK、且没有 `NOT MAPPED` 的契约字段（有就在 plan.json `fields` 里给值）就收尾**：不要手工重写 result.json，不要自己写脚本画预览图或另做校验，不要另写报告文件（report.md、citation_map、change_log 已由 build 写出）。不要阅读脚本源码。
 
 ## 判断规则
 - **挂得对**：引用挂在需要来源的那句话上（他人的结论、数据、方法、"已有研究表明"），不挂在整段末尾、不只挂在图表题注上。本文自己的结果、方法描述、常识不需要引用，写进 `no_cite_needed`。一句话里不同分句有不同来源时用 `after` 分别挂。
 - **对得上**：只能引用文献库里的记录，**不得编造文献**，也不得为了让句子有引用而引一篇主题不符的文献。每个引用点在 `verify` 中给结论：`supports` / `partially_supports` / `does_not_support` / `contradicts` / `unrelated` / `cannot_verify`，`basis` 写依据（摘要或全文中的原话、元数据）。只有标题、没有摘要时最多判 `cannot_verify` 或根据标题判断主题是否相关，并说明。不支持的引用要 `uncite` 或换成支持的记录；找不到支持记录的论断写进 `evidence_insufficient`（它会出现在人工确认清单里）。
-- **收得净**：脚本已按规则合并（同 DOI、同 arXiv 号、同 PMID/ISBN、规范化题名 + 第一作者、中英文题名对、预印本与正式版——正式版为准）。`REVIEW possible duplicate` 必须决定 `merge` 或 `keep_separate`，并在 `uncertainties` 写理由。**同名作者同年的不同文献不能合并**；期刊转载版与会议原版是不同版本，按任务决定；合并时默认以**最早的原始发表版**为规范记录（转载版的刊名卷期不并入），需要另选时写 `"canonical"`。APA 题名自动转为句首大写（保留缩写与专有名词的大小写）。
+- **收得净**：脚本已按规则合并（同 DOI、同 arXiv 号、同 PMID/ISBN、规范化题名 + 第一作者、中英文题名对、预印本与正式版——正式版为准）。`REVIEW possible duplicate` 必须决定 `merge` 或 `keep_separate`，理由写在该条的 `basis` 里（会进入 report.md 与 dedup_report.json），不要再写进 `uncertainties`。**同名作者同年的不同文献不能合并**；期刊转载版与会议原版是不同版本，按任务决定；合并时默认以**最早的原始发表版**为规范记录（转载版的刊名卷期不并入），需要另选时写 `"canonical"`。APA 题名自动转为句首大写（保留缩写与专有名词的大小写）。
 - **元数据**：文献表与文献库不一致时以文献库为准（脚本自动记录）；文献库本身有错、你有证据时用 `fix` 并写 `basis`。缺少的字段（页码、卷期）**留空并报告**，不要补写。不在文献库中的条目无法核验真实性：如实列出，不要编造 DOI。
 - 文本改动（删除/移动章节、改句子）只做任务要求的；每处改动都会进入 `change_log.json`。
 
