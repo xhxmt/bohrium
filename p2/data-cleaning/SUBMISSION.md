@@ -18,7 +18,7 @@
 方法上的改进：状态分类而不是一个 NA：entry_missing / not_detected / below_lod / not_reported / sentinel_missing / out_of_range_flagged / unit_unknown / unparseable / duplicate_conflict；单位换算按行内单位列执行并同步改写单位列；'mean ± SD' 与 'mean (SD)' 拆列（含小数逗号）；cp1252/GBK/UTF-8 编码候选打分 + 乱码逐格修复并记录；冲突重复保留并标记而非静默取舍；质量报告 self_check 保证报告与表一致；每条命令自动写入 reproduce.sh。
 
 ## 好效果
-在本地模拟评测环境中（python:3.11 镜像 + numpy/scipy/pandas/matplotlib、无网络；DeepSeek-v4.1-flash，预算 64 次请求/900 秒/16k token）对 clean/CLEAN-AGG（自建：Meta 分析提取表，cp1252 编码导出，含 ±/括号 SD、小数逗号、mg/dL 与 µg/L 混排、Î¼ 乱码、-999、NR、<0.2、大小写重复、超范围 LDL=33.9） 做了基础 Agent 与加载本 Skill 的对照运行，两者都产出了合同完整的 result.json；本 Skill 额外交付规则表、逐格标记、变更日志、自检通过的质量报告与可复跑脚本。该对照中发现并修复了一个真实缺陷：非 UTF-8 文件的编码嗅探曾把 cp1252 误判为 shift_jis，导致 Agent 自行写解码脚本、耗时接近预算；1.0.0 已改为候选编码打分（孤立汉字、半角片假名、控制字符惩罚，µ±° 等科学符号加分），并加入自测。
+在本地模拟评测环境中（python:3.11 镜像 + numpy/scipy/pandas/matplotlib、无网络；同一 DeepSeek-v4.1-flash 模型，同一案例、同一工具权限，预算 64 次请求/900 秒/16k token）做了 1 组对照：clean/CLEAN-AGG（自建：Meta 分析提取表，cp1252 编码导出，含 ±/括号 SD、小数逗号、mg/dL 与 µg/L 混排、Î¼ 乱码、-999、NR、<0.2、大小写重复、超范围 LDL=33.9）。基础 Agent 与加载本 Skill 的 Agent 都完成了交付；由另一大模型（qwen3.8-max）按本题“实际效果”子项盲评两份产物：基础 Agent 84 分、本 Skill 92 分。评审指出基础 Agent 缺少可执行脚本/运行日志/原始文件哈希、异常字段为空或异常只写在正文里；本 Skill 的产物带原始快照与 sha256、带出处的清洗规则、重复记录去向、报告数字回填与核对、图件元素复算和 reproduce.sh。评审也指出本 Skill 产物文件偏多、个别内部路径未一并交付（已在 1.0.0 中加入 work_files/ 复制）。该对照的第一次运行还暴露了一个真实缺陷：非 UTF-8 文件的编码嗅探把 cp1252 误判为 shift_jis，Agent 只好自己写解码脚本，耗时 742 秒（接近 900 秒预算）；1.0.0 改为候选编码打分（孤立汉字、半角片假名、控制字符惩罚，µ±° 等科学符号加分）并加入自测后，同一案例耗时降到 288 秒，评审分从 89 升到 92。评审对 1.0.0 的剩余意见（合同字段只给路径、换算后原始单位只能从变更日志追溯）已处理：`result --set-csv` 内联清洗表，清洗表新增 `<单位列>_as_reported` 保留原始单位。
 
 自测：`python3 tests/selftest.py` 全部通过（统计量与 scipy 1.17 参考值一致；清洗不变量；乱码修复；图件复算）。
 

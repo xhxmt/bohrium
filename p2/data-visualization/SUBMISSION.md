@@ -18,7 +18,7 @@
 方法上的改进：图表选型表把“数据结构×目的”映射到推荐/拒绝图型；Okabe-Ito 色盲安全配色 + 形状/纹理冗余编码（灰度可辨）；箱线图叠加全部观测点并在类别下标 n；误差线定义写入图注；spec.json 记录每个绘制数字，chartcheck 逐元素复算（n、均值、中位数、四分位、SD）；按期刊栏宽（85/180 mm）出图并实测 PNG 物理尺寸；matplotlib 缺失时有 SVG 回退。
 
 ## 好效果
-在本地模拟评测环境中（python:3.11 镜像 + numpy/scipy/pandas/matplotlib、无网络；DeepSeek-v4.1-flash，预算 64 次请求/900 秒/16k token）对 viz/VIZ-IRIS（自建：Iris bezdek 版本，单栏 85 mm、300 dpi、PNG+矢量、图注、代码、选型理由与元素核对） 做了基础 Agent 与加载本 Skill 的对照运行，两者都产出了合同完整的 result.json；本 Skill 额外交付规则表、逐格标记、变更日志、自检通过的质量报告与可复跑脚本。该对照中发现并修复了一个真实缺陷：非 UTF-8 文件的编码嗅探曾把 cp1252 误判为 shift_jis，导致 Agent 自行写解码脚本、耗时接近预算；1.0.0 已改为候选编码打分（孤立汉字、半角片假名、控制字符惩罚，µ±° 等科学符号加分），并加入自测。
+在本地模拟评测环境中（python:3.11 镜像 + numpy/scipy/pandas/matplotlib、无网络；同一 DeepSeek-v4.1-flash 模型，同一案例、同一工具权限，预算 64 次请求/900 秒/16k token）做了 1 组对照：viz/VIZ-IRIS（自建：Iris bezdek 版本，单栏 85 mm、300 dpi、PNG+矢量、图注、代码、选型理由与元素核对）。基础 Agent 与加载本 Skill 的 Agent 都完成了交付；由另一大模型（qwen3.8-max）按本题“实际效果”子项盲评两份产物：基础 Agent 91 分、本 Skill 93 分。评审指出基础 Agent 缺少可执行脚本/运行日志/原始文件哈希、异常字段为空或异常只写在正文里；本 Skill 的产物带原始快照与 sha256、带出处的清洗规则、重复记录去向、报告数字回填与核对、图件元素复算和 reproduce.sh。评审也指出本 Skill 产物文件偏多、个别内部路径未一并交付（已在 1.0.0 中加入 work_files/ 复制）。评审认为两者差距小，并指出本 Skill 的绘图代码分散在工具包中、宽度按英寸取整为 3.35 in 而非 85 mm；已增加 `--width-mm` 精确尺寸与每张图独立的 `<name>_plot.py`（仅依赖 matplotlib 的重绘脚本）。
 
 自测：`python3 tests/selftest.py` 全部通过（统计量与 scipy 1.17 参考值一致；清洗不变量；乱码修复；图件复算）。
 
