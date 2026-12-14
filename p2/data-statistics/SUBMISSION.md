@@ -1,0 +1,25 @@
+# SUBMISSION — 统计分析与结果解读（challenge-c0e1e220）
+
+## 好任务
+对实验/数据库导出的科研表格回答“组间有没有差异、差多大、有多确定、能不能写进报告”。真实痛点：缺失值当 0、重复记录让 n 变大、三组套两样本 t 检验、不检验正态/方差齐、只报 p 不报效应量和置信区间、多重比较不校正、报告里手抄数字出错。
+
+适用对象：科研人员与研究助理在组会、论文、项目报告前处理实验记录、文献提取表、问卷或数据库导出表。典型输入：CSV/XLSX/JSON/SQLite + 数据字典/工单；期望产出：可直接用于下游统计的结果文件、图件、报告和能复跑的证据链。
+
+明确不处理：不做实验设计、样本量估算和论文写作；不替用户决定研究设计（配对/独立需由数据字典或题目给出，否则列为待确认）。
+
+## 好作品
+- 入口 `SKILL.md`：编号工作流（每步给出确切命令和产物路径）、Validation 清单、Failure modes 表、预算策略（先存 partial result.json，脚本做计算，模型做判断）。
+- `scripts/dakit.py` + `dakit_core.py`：标准库实现的数据工具包（inventory / profile / clean / sql / describe / compare / corr / regress / chisq / plot / chartcheck / fill / checknums / checkpoint / result），可选使用 scipy、matplotlib。
+- `references/`：命令表、方法选择指南。
+- `examples/`：虚构的最小示例（输入、规则、运行脚本、示意输出，均标注 EXAMPLE）；`tests/selftest.py` 自测。
+
+关键流程：1) 读题与字典，记下设计结构；2) `inventory`+`profile` 定位缺失/异常/重复；3) 立即写 partial result.json；4) 必要时 `clean`（规则来自字典）；5) `compare`/`corr`/`regress`/`chisq`/`describe`/`sql`，每个问题一个 JSON；6) 每个主问题一张显示原始数据的图 + `chartcheck`；7) 报告用 `fill` 模板从 JSON 回填数字，再 `checknums` 校验；8) 合同完整 result.json。
+
+方法上的改进：`compare` 把方法选择做成可审计的 decision_log：Shapiro-Wilk 每组 + Brown-Forsythe → Welch t / Mann-Whitney / ANOVA / Welch ANOVA / Kruskal-Wallis / 配对 t，另一种检验作敏感性分析；效应量与方向绑定（Hedges g 解析 CI + 固定种子 bootstrap CI、eta²/omega²/epsilon²、Cliff's delta），Tukey 或 Holm 事后比较；scipy 缺失时有纯 Python 实现（t/F/χ² 分布、Shapiro-Wilk Royston 算法，自测与 scipy 一致到 1e-9）；报告数字只能从 JSON 回填。
+
+## 好效果
+在本地模拟评测环境中（python:3.11 镜像 + numpy/scipy/pandas/matplotlib、无网络；同一 DeepSeek-v4.1-flash 模型，同一案例、同一工具权限，预算 64 次请求/900 秒/16k token）做了 1 组对照：stats/STAT-WINE（自建：UCI Wine 快照 + SQLite，注入 NA/-999 缺失与两条重复记录；问题：三品种酒精差异、类黄酮与总酚相关、SQL 按品种计数与均值）。基础 Agent 与加载本 Skill 的 Agent 都完成了交付；由另一大模型（qwen3.8-max）按本题“实际效果”子项盲评两份产物：基础 Agent 90 分、本 Skill 97 分。评审指出基础 Agent 缺少可执行脚本/运行日志/原始文件哈希、异常字段为空或异常只写在正文里；本 Skill 的产物带原始快照与 sha256、带出处的清洗规则、重复记录去向、报告数字回填与核对、图件元素复算和 reproduce.sh。评审也指出本 Skill 产物文件偏多、个别内部路径未一并交付（已在 1.0.0 中加入 work_files/ 复制）。
+
+自测：`python3 tests/selftest.py` 全部通过（统计量与 scipy 1.17 参考值一致；清洗不变量；乱码修复；图件复算）。
+
+限制：以上是自建案例上的单次对照，不代表平台正式案例的分数；评审为大模型盲评，存在波动。正式案例的字段、单位与规则以运行时输入为准，Skill 不预设答案。

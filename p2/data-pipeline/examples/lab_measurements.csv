@@ -1,0 +1,15 @@
+sample_id,site,date,nitrate,unit,lead_ugL,group,remark
+S001,North,2026-01-05,12.5,mg/L,3.2,control,
+S002,north ,2026-01-05,0.0125,g/L,ND,control,
+S003,South,05/01/2026,-999,mg/L,<0.5,treated,
+s001,North,2026-01-05,12.5,mg/L,3.2,control,re-entered
+S004,South,2026-01-06,,mg/L,4.1,treated,
+S005,East,2026-01-07,1250,mg/L,2.0,treated,check value
+S006,East,2026-01-07,9.8,ug/mL,1.1,control,
+S007,West,2026-01-08,abc,mg/L,0,treated,
+S008,West,2026-01-08,11.1,mg/L,2.7,control,
+S009,North,2026-01-09,14.2,mg/L,3.9,treated,
+S010,South,2026-01-09,13.0,mg/L,3.5,treated,
+S011,East,2026-01-10,10.4,mg/L,2.2,control,
+S012,West,2026-01-10,15.1,mg/L,4.4,treated,
+S002,North,2026-01-05,12.6,mg/L,3.0,control,second lab

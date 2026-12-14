@@ -1,0 +1,10 @@
+{"key": ["sample_id"],
+ "missing_tokens": {"": "entry_missing", "-999": "entry_missing", "ND": "not_detected"},
+ "columns": {
+  "sample_id": {"type": "str", "case": "upper", "source": "dictionary: sample_id case-insensitive"},
+  "site": {"type": "category", "map": {"north": "North", "south": "South", "east": "East", "west": "West"}, "source": "dictionary: site"},
+  "date": {"type": "date", "date_formats": ["%Y-%m-%d", "%d/%m/%Y"], "source": "dictionary: ISO 8601"},
+  "nitrate": {"type": "float", "unit": "mg/L", "unit_column": "unit", "convert": {"g/L": 1000, "ug/mL": 1, "mg/L": 1}, "range": [0, 500], "range_action": "flag", "source": "dictionary: nitrate"},
+  "lead_ugL": {"type": "float", "unit": "ug/L", "lod": 0.5, "range": [0, 1000], "source": "dictionary: lead LOD 0.5, never impute"},
+  "group": {"type": "category", "map": {"control": "control", "treated": "treated"}, "map_strict": true, "source": "dictionary: group"}},
+ "dedup": {"key": ["sample_id"], "normalize": true, "keep": "first", "conflict": "flag", "source": "example workorder step 3"}}

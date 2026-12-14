@@ -1,0 +1,41 @@
+---
+name: research-figure-from-data
+description: "Turn a research data table (CSV/XLSX/JSON/SQLite) into publication-ready, verifiable figures: data-structure-driven chart choice with rejected alternatives, colour-blind and grayscale-safe encoding, axis labels with units, defined error bars, n per group, standalone captions, PNG >= 300 dpi + live-text SVG + font-embedded PDF at journal column width, and an element-by-element check that every plotted number is recomputed from the source. Includes the cleaning and statistics records the figure depends on."
+---
+
+# Research figures with element-to-data verification
+
+Scripts: `K=/skills/weekly-skill/scripts/dakit.py`. Commands: `references/dakit-commands.md`. Chart rules: `references/chart-guide.md`.
+Budget: 64 model calls, 900 s, 16k tokens per reply. One `plot` call makes PNG+SVG+PDF+spec+caption; spend the calls on choices and checks.
+
+## Workflow
+
+1. **Read the case.** `ls -R /input`; `cat /input/case.json` + task file + dictionary/requirements in full. Record `case_id`, every `output_contract` key and required file name/format, the figure purpose (compare / distribution / relationship / trend / composition), required size (column width, dpi, format), language of labels, and any statistics to annotate.
+2. **Inventory + profile:** `mkdir -p /app/work /app/output/figures /app/output/results && python3 $K inventory --root /input --out /app/output/inventory.json && python3 $K profile SRC --key <key> --out /app/output/results/profile.json`.
+3. **Partial result now:** `python3 $K result --case /input/case.json --set status=partial --out /app/output/result.json`.
+4. **Data decisions before drawing** (missing codes, duplicates on the true key, impossible values per dictionary, units). If needed: `/app/work/rules.json` + `python3 $K clean SRC --rules /app/work/rules.json --outdir /app/output/cleaned` and plot `cleaned.csv`. Write the counts you excluded into the caption.
+5. **Choose the chart** with `references/chart-guide.md` and write `/app/output/figure_plan.md`: data types, purpose, chosen kind, encoding (x, y, colour/marker, facets), error-bar definition, size/dpi/format, and 1-2 rejected alternatives with the reason.
+6. **Statistics the figure shows or implies** (only if asked or if significance marks are drawn): `python3 $K compare SRC --value v --group g --out /app/output/results/<v>_by_<g>.json` or `corr`. Never draw stars without the test file behind them; the caption names the test.
+7. **Draw:** `python3 $K plot SRC --kind <kind> --y <v> [--x <x>] [--group <g>] [--order A,B,C] [--error ci95|sd|se] [--fit] --xlabel "<Name (unit)>" --ylabel "<Name (unit)>" [--panel a] --width <in> --height <in> --dpi <dpi> --out-prefix /app/output/figures/<name>`.
+   Look at the printed `checks` and `WARNING` lines (CJK font missing, > 8 categories). Rework if any check fails. Use `--caption "..."` to supply a complete caption (see chart guide section 4), otherwise edit the auto caption in `/app/output/figures/<name>_caption.txt`.
+8. **Verify:** `python3 $K chartcheck /app/output/figures/<name>_spec.json --out /app/output/figures/<name>_check.json` -> pass must be true (recomputed n/mean/median/quartiles equal the plotted ones; dpi, size, live text, embedded fonts).
+9. **Finalize.** `cp -r /skills/weekly-skill/scripts /app/output/code; mkdir -p /app/output/work_files; cp /app/work/*.json /app/work/*.md /app/output/work_files/ 2>/dev/null`. Write `/app/work/result_draft.json`: `case_id`, `status`, every contract field (figure paths for each format, caption text, code path, data used), `chart_choice` (chosen, why, rejected), `elements` (taken from the spec: per group n/mean/CI or ranges/fit), `checks` (from chartcheck), `data_quality` (exclusions with counts), `exceptions`, `uncertainty`, `reproducibility` (inputs + sha256, `reproduce.sh`, env). Then `python3 $K result --case /input/case.json --base /app/work/result_draft.json --out /app/output/result.json` and fix unfilled fields / broken paths.
+
+## Validation
+
+- Every requested figure exists in every requested format; PNG dpi and inch size equal the requirement (chartcheck).
+- Axis labels have units; error bars defined; n shown; caption readable without the text; legend entries match series.
+- Plotted numbers = recomputed numbers (chartcheck pass); bar axes start at zero; log axes labelled.
+- Palette colour-blind safe with marker/hatch redundancy; <= 8 categories per panel.
+- `result.json` has every `output_contract` key and the exact `case_id`; status `complete` only when all figures pass.
+
+## Failure modes
+
+| Symptom | Action |
+|---|---|
+| Chinese labels requested, `cjk_fonts` empty | report the limitation; use English labels or install-free fallback (SVG text with a CJK font-family list) and say glyphs depend on the viewer |
+| > 8 groups | top-k + "other" or facet; say so in plan |
+| Non-numeric or missing values in plotted column | plot excludes them; caption + result state how many |
+| Required format not produced (e.g. EPS/TIFF) | use matplotlib directly (`fig.savefig(path, format=..., dpi=...)`) after the spec exists, then re-run chartcheck on the spec; report what was verified |
+| matplotlib unavailable | SVG fallback is written; record it as a limitation |
+| Budget short | partial result exists; finish the main figure first, then extras |
