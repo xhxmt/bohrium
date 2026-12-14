@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200" viewBox="0 0 400 200">
+ <style>.lbl{font-family:Arial;font-size:13px;fill:#222}</style>
+ <text x="200" y="25" style="font-family:Arial;font-size:16px" text-anchor="middle">Panel B: Measurement</text>
+ <g id="tube-2" data-object="sample tube"><ellipse cx="60" cy="105" rx="20" ry="45" fill="#e64a19" stroke="#111" stroke-width="1"/><rect x="40" y="60" width="40" height="90" fill="none" stroke="none"/></g>
+ <text class="lbl" x="60" y="170" text-anchor="middle">Sample</text>
+ <path d="M90 105 L180 105" stroke="#666" stroke-width="1" fill="none"/>
+ <rect id="plate_reader" x="190" y="70" width="110" height="70" fill="#22aa55" stroke="#111" stroke-width="1"/>
+ <text class="lbl" x="245" y="170" text-anchor="middle">OD600 = 0.42</text>
+</svg>

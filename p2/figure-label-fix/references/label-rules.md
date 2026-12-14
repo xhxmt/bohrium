@@ -1,0 +1,9 @@
+# Label rules (text correctness, language version, layout, preservation)
+
+1. **Exact text.** The approved string is copied code point by code point: Greek letters (α β γ μ), units (μm, mg·L⁻¹, °C), sub/superscripts (CO₂, cm⁻¹, R²), minus sign (−) vs hyphen, capitalisation, qualifiers ("putative", "in vitro"). Never shorten by dropping qualifiers; break lines instead.
+2. **Language version.** Produce exactly what the case asks: Chinese only, English only, bilingual in one figure (default order: Chinese line, then English line, same alignment), or separate files. Terms come only from the confirmed term list; untranslated items (gene names, variables, units, numbers) stay as they are.
+3. **Typesetting.** Match the original size (computed from the old text's ink height), font family per `font_rules.json` (CJK font for Chinese, the figure's sans-serif for Latin), the original ink colour, centred inside shapes. Labels of the same level share one size (`uniform_size`). Minimum size from the rules (default 11 px at the figure's resolution).
+4. **Space.** Grow only into background that is really free (the script checks pixels); never cover arrows, lines, data marks or other labels. Long labels: two lines before shrinking; keep line spacing ~1.2.
+5. **Preservation.** Everything outside the edited boxes must stay pixel-identical (`verify` measures it). Do not move shapes, recolour, crop or resize the canvas; keep the original resolution and DPI metadata.
+6. **Verification record.** `labels_check.json` holds, per label: object, expected text, OCR read-back, match, exact-string flag, font, size, box, language. OCR may misread symbols; the exact-string flag proves the approved text was typeset.
+7. **Image models.** Generative models misspell and redraw; use them (if the environment provides one) only to restore complex backgrounds, never for the final text. State in result.json whether a model was available and used.

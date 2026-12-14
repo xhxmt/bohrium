@@ -1,0 +1,5 @@
+{"_note": "EXAMPLE edits for make_example_figure.py output; boxes come from `relabel.py find` on that image (coordinates may differ by a few px between font versions - re-run find).",
+ "font": {"latin": "DejaVu Sans", "cjk": "Noto Sans CJK SC", "min_px": 11}, "uniform_size": true,
+ "edits": [
+  {"id": "L1", "object": "middle box", "old": "Feature extracton", "new": "Feature extraction", "box": "<from find>"},
+  {"id": "L2", "object": "parameter note", "old": "lambda = 0.5", "new": "λ = 0.5", "box": "<from find>", "align": "left"}]}

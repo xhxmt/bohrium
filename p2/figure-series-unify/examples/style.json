@@ -1,0 +1,2 @@
+{"font_family": "Arial", "font_sizes": {"title": 16, "label": 12}, "stroke_width": {"outline": 1.5, "connector": 2},
+ "palette": {"sample": "#E69F00", "instrument": "#56B4E9", "readout": "#009E73", "text": "#1A1A1A", "connector": "#4D4D4D", "accent": "#D55E00"}}
