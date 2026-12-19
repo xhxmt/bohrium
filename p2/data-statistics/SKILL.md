@@ -8,7 +8,14 @@ description: "Statistical analysis and interpretation of research tables (CSV/XL
 Scripts: `K=/skills/weekly-skill/scripts/dakit.py` (stdlib core; scipy/matplotlib used when present). Command table: `references/dakit-commands.md`. Method rules: `references/method-guide.md`.
 Budget: 64 model calls, 900 s, 16k tokens per reply. Let the scripts compute; never type a statistic by hand.
 
+
+Call discipline (aim for <= 40 calls): the dakit commands are tested - do not read `dakit.py`/`dakit_core.py` source; their JSON outputs, `self_check`, `chartcheck`, `checknums` and `gain` are the verification. Write a helper script only for something no command covers.
+
+`examples/` in this skill is an invented demo: never read it or reuse its files, numbers or templates in a case; work only from `/input`.
 ## Workflow
+
+Language: write the report/captions in the language of `task.md`/`case.json` (Chinese case -> Chinese text; keep column names, units and codes exactly as in the data).
+
 
 1. **Read the case completely.** `ls -R /input`, then `cat /input/case.json` and the task file, every dictionary/README/workorder/schema note (`head -c 6000` for long files). Write down: `case_id`, every `output_contract` field (exact key names, types, file names), every question asked, the unit and meaning of each field used, declared missing codes, the grouping variable and the design (independent groups, paired/repeated, regression).
 2. **Inventory + profile (one call).**
@@ -27,13 +34,14 @@ Budget: 64 model calls, 900 s, 16k tokens per reply. Let the scripts compute; ne
    - SQL questions: `python3 $K sql DB --query "..." --out /app/output/results/q1.csv` (query text, row count and errors are logged).
    `compare` checks normality (Shapiro-Wilk per group) and equal variance (Brown-Forsythe), then picks Welch t / Mann-Whitney / ANOVA / Welch ANOVA / Kruskal-Wallis / paired t, adds the alternative test as sensitivity, Hedges g / eta^2 / omega^2 / epsilon^2 / Cliff's delta with CIs, and Tukey or Holm-adjusted post-hoc. Read its `decision_log`; override only with a reason written in the report.
    When several outcomes are tested, adjust across them (Holm) and say so.
+5b. **Fair comparison (1 call, required).** `python3 $K gain --raw SRC --clean <the table you analysed, e.g. /app/output/cleaned/cleaned.csv> --value <main outcome columns, comma list> [--group <g>] [--quality /app/output/cleaned/quality_report.json] --out /app/output/gain_report.json`. It re-reads the same raw input the naive way (pandas defaults: no dedup, codes like -999 as numbers, labels not normalised) and lists every reported number or conclusion that would change. Add a short "naive vs checked reading" table to the report from `gain_report.md`, and pass `--set-json gain_report=/app/output/gain_report.json` to the final `result` call. If it shows no difference, say so - never inflate.
 6. **One figure per main question** that shows the data, not just means: `python3 $K plot SRC --kind box --y v --group g --ylabel "Name (unit)" --out-prefix /app/output/figures/<v>_by_<g>` (scatter `--fit` for correlations), then `python3 $K chartcheck /app/output/figures/<v>_by_<g>_spec.json`.
 7. **Report with filled numbers.** Write `/app/work/report_template.md` using placeholders like `{{alcohol_by_class.primary_test.p|p}}`, then
    `python3 $K fill /app/work/report_template.md --json <all result JSONs> --out /app/output/report.md` and
    `python3 $K checknums /app/output/report.md --json <same JSONs> [--allow N_total]`. Fix until `unmatched` is empty.
    For each question the report states: n per group (and exclusions), descriptives with units, assumption results and the chosen test with its reason, statistic (df) and exact p, effect size with 95% CI and direction, post-hoc if any, a plain-language conclusion that separates statistical significance from practical size, limitations (design, missingness, outliers, multiple testing, causality), and what needs human confirmation.
 8. **Finalize.** `cp -r /skills/weekly-skill/scripts /app/output/code; mkdir -p /app/output/work_files; cp /app/work/*.json /app/work/*.md /app/output/work_files/ 2>/dev/null` (so `reproduce.sh` runs with `DAKIT=/app/output/code/dakit.py`). Write `/app/work/result_draft.json` with `case_id`, `status`, every contract field filled from your result files (numbers copied from JSON), `analyses` (question, method, key statistics, effect size + CI, conclusion, file paths), `data_quality` (missing, duplicates, outliers, exclusions with counts), `exceptions`, `uncertainty`, `needs_human_confirmation`, `reproducibility` (inputs with sha256 from the inventory, `reproduce.sh`, environment from any JSON `env`). Then
-   `python3 $K result --case /input/case.json --base /app/work/result_draft.json --out /app/output/result.json` and fix any `unfilled_fields` / `broken_paths` it prints.
+   `python3 $K result --case /input/case.json --base /app/work/result_draft.json --set-json gain_report=/app/output/gain_report.json --out /app/output/result.json` and fix any `unfilled_fields` / `broken_paths` it prints.
    Contract fields that name an artifact (table, report, rules, figure, code) get an object with `path` and the content itself when small: `--set-csv <field>=<table.csv>` inlines rows (<= 300), `--set-json <field>=<file.json>` inlines JSON; never only a bare path.
 
 ## Validation (run before finishing)

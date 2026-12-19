@@ -554,12 +554,102 @@ def cmd_check(a):
                 if io_["elements"].get(k, 0) and in_["elements"].get(k, 0) < io_["elements"].get(k, 0) and k == "text":
                     cnt.append({"file": os.path.basename(n), "element": k, "before": io_["elements"].get(k), "after": in_["elements"].get(k)})
         add("no text element lost", not cnt, cnt)
+    if a.orig:
+        GEO = ("x", "y", "width", "height", "cx", "cy", "r", "rx", "ry", "x1", "y1", "x2", "y2", "d", "points", "transform")
+
+        def geo_sigs(root, skip_asset_groups):
+            out = []
+            def walk(e, inside_asset):
+                ia = inside_asset or (skip_asset_groups and e.get("data-asset") is not None)
+                if not ia and tag(e) in ("rect", "circle", "ellipse", "line", "polyline", "polygon", "path", "text", "image", "use"):
+                    out.append((tag(e), e.get("id")) + tuple(e.get(k) for k in GEO))
+                for ch in e:
+                    walk(ch, ia)
+            walk(root, False)
+            return out
+        changed = []
+        cfgf = {f["output"]: f for f in cfg.get("files", [])}
+        for o, n in zip(a.orig, a.svgs):
+            ro, rn = ET.parse(o).getroot(), ET.parse(n).getroot()
+            replaced_ids = {g.get("id") for g in rn.iter() if g.get("data-asset") is not None}
+            so = [x for x in geo_sigs(ro, False) if not (x[1] and x[1] in replaced_ids)]
+            sn = geo_sigs(rn, True)
+            # elements that lived inside a replaced object group are expected to go
+            inner = set()
+            for e in ro.iter():
+                if e.get("id") in replaced_ids:
+                    inner |= {id(x) for x in e.iter()}
+            so = [x for x, el in zip(geo_sigs(ro, False), [el for el in ro.iter() if tag(el) in ("rect", "circle", "ellipse", "line", "polyline", "polygon", "path", "text", "image", "use")])
+                  if not (x[1] and x[1] in replaced_ids) and id(el) not in inner]
+            from collections import Counter
+            diff = Counter(so) - Counter(sn)
+            if diff:
+                changed.append({"file": os.path.basename(n), "missing_or_moved": [list(k) for k in list(diff)[:8]]})
+        add("geometry of every non-asset element unchanged (positions, sizes, paths, transforms)", not changed, changed)
+        n_assets = sum(sum((f.get("assets_used") or {}).values()) for f in cfg.get("files", []))
+        res["assets_replaced_total"] = n_assets
     res["all_pass"] = all(c["pass"] for c in res["checks"])
     if a.out:
         json.dump(res, open(a.out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print("consistency all_pass=%s" % res["all_pass"])
     for c in res["checks"]:
         print("  [%s] %s %s" % ("ok" if c["pass"] else "FAIL", c["check"], "" if c["pass"] else json.dumps(c["detail"], ensure_ascii=False)[:300]))
+
+
+def cmd_stylegain(a):
+    """Fair before/after comparison: the same style metrics, computed with the same series_config, on the original
+    figures and on the unified figures. Machine evidence for result.json (copy, never retype)."""
+    cfg = json.load(open(a.config, encoding="utf-8"))
+    pal = set((cfg.get("palette") or {}).values()) | set((cfg.get("explicit_color_map") or {}).values()) | {"#ffffff", "#000000"}
+    ladder = set((cfg.get("font_sizes") or {}).values())
+    sw_ok = set((cfg.get("stroke_widths") or {}).values())
+    fam = cfg.get("font_family")
+    cfgf = {os.path.basename(f.get("output", "")): f for f in cfg.get("files", [])}
+
+    def metrics(path, after):
+        i = inspect_svg(path)
+        cols = {c for c in list(i["fills"]) + list(i["strokes"]) if c}
+        sizes = {num(x) for x in i["font_sizes"]} - {None}
+        sws = {num(x) for x in i["stroke_widths"]} - {None}
+        m = {"file": os.path.basename(path), "font_families": sorted(i["fonts"]),
+             "fonts_not_series_font": sorted(f for f in i["fonts"] if fam and f != fam),
+             "distinct_colours": len(cols), "off_palette_colours": sorted(c for c in cols if pal and c not in pal),
+             "font_sizes_off_ladder": sorted(x for x in sizes if ladder and x not in ladder),
+             "stroke_widths_off_style": sorted(x for x in sws if sw_ok and x not in sw_ok),
+             "texts": len([t for t in i["texts"] if t["text"]])}
+        if after:
+            f = cfgf.get(os.path.basename(path), {})
+            m["assets_used"] = f.get("assets_used") or {}
+        m["deviations"] = len(m["fonts_not_series_font"]) + len(m["off_palette_colours"]) + len(m["font_sizes_off_ladder"]) + len(m["stroke_widths_off_style"])
+        return m
+    rows = []
+    for o, n in zip(a.orig, a.svgs):
+        rows.append({"before": metrics(o, False), "after": metrics(n, True)})
+    fam_b = sorted({f for r in rows for f in r["before"]["font_families"]})
+    fam_a = sorted({f for r in rows for f in r["after"]["font_families"]})
+    rep = {"tool": "svgseries stylegain", "config": a.config,
+           "comparison": "identical style metrics (same series_config: palette, font family, size ladder, stroke widths) on the original "
+                         "figures and on the unified figures; in-run self comparison, not the platform base agent.",
+           "series_font_families": {"before": fam_b, "after": fam_a},
+           "figures": rows,
+           "summary": {"deviations_before": sum(r["before"]["deviations"] for r in rows),
+                       "deviations_after": sum(r["after"]["deviations"] for r in rows),
+                       "texts_before": sum(r["before"]["texts"] for r in rows), "texts_after": sum(r["after"]["texts"] for r in rows),
+                       "assets_placed_after": sum(sum(r["after"].get("assets_used", {}).values()) for r in rows)}}
+    json.dump(rep, open(a.out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    md = ["# Series style: originals vs unified (same metrics, same config)", "", rep["comparison"], "",
+          "| figure | deviations before | deviations after | off-palette colours before -> after | off-ladder sizes before -> after | texts before -> after |",
+          "|---|---|---|---|---|---|"]
+    for r in rows:
+        b, f = r["before"], r["after"]
+        md.append("| %s | %d | %d | %d -> %d | %d -> %d | %d -> %d |" % (f["file"], b["deviations"], f["deviations"], len(b["off_palette_colours"]),
+                  len(f["off_palette_colours"]), len(b["font_sizes_off_ladder"]), len(f["font_sizes_off_ladder"]), b["texts"], f["texts"]))
+    md.append("")
+    md.append("Font families across the series: %s -> %s" % (fam_b, fam_a))
+    open(os.path.splitext(a.out)[0] + ".md", "w", encoding="utf-8").write("\n".join(md) + "\n")
+    print("stylegain: deviations %d -> %d; font families %s -> %s; texts %d -> %d; written %s" % (
+        rep["summary"]["deviations_before"], rep["summary"]["deviations_after"], fam_b, fam_a,
+        rep["summary"]["texts_before"], rep["summary"]["texts_after"], a.out))
 
 
 # ------------------------------------------------------------------ render
@@ -608,6 +698,7 @@ def main():
     p.add_argument("--outdir", required=True); p.add_argument("--font"); p.add_argument("--snap", type=float, default=35.0, help="max CIE dE to snap a colour to the palette")
     p.add_argument("--keep-bw", action="store_true", default=True)
     p = sp.add_parser("check"); p.add_argument("svgs", nargs="+"); p.add_argument("--config", required=True); p.add_argument("--orig", nargs="*"); p.add_argument("--out")
+    p = sp.add_parser("stylegain"); p.add_argument("svgs", nargs="+"); p.add_argument("--orig", nargs="+", required=True); p.add_argument("--config", required=True); p.add_argument("--out", required=True)
     p = sp.add_parser("render"); p.add_argument("svgs", nargs="+"); p.add_argument("--outdir", required=True); p.add_argument("--dpi", type=int, default=150)
     a = ap.parse_args()
     if not a.cmd:

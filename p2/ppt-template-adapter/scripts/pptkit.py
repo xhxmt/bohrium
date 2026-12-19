@@ -1250,10 +1250,10 @@ def cmd_check(a):
         import hashlib
         tp = Pkg(a.template)
         ident = []
-        for n in sorted(x for x in tp.parts if re.match(r"ppt/(slideMasters/slideMaster|slideLayouts/slideLayout|theme/theme)\d+\.xml$", x)):
-            h1 = hashlib.sha256(tp.parts[n]).hexdigest()
-            h2 = hashlib.sha256(pkg.parts[n]).hexdigest() if n in pkg.parts else None
-            ident.append({"part": n, "template_sha256": h1[:16], "deck_sha256": (h2 or "")[:16], "identical": h1 == h2})
+        for pn in sorted(x for x in tp.parts if re.match(r"ppt/(slideMasters/slideMaster|slideLayouts/slideLayout|theme/theme)\d+\.xml$", x)):
+            h1 = hashlib.sha256(tp.parts[pn]).hexdigest()
+            h2 = hashlib.sha256(pkg.parts[pn]).hexdigest() if pn in pkg.parts else None
+            ident.append({"part": pn, "template_sha256": h1[:16], "deck_sha256": (h2 or "")[:16], "identical": h1 == h2})
         res["template_part_identity"] = ident
         add("master/layout/theme parts byte-identical to the template", all(x["identical"] for x in ident), [x["part"] for x in ident if not x["identical"]])
     min_font = float(a.min_font)
@@ -1880,6 +1880,8 @@ def cmd_retemplate(a):
             kind = "content"
         layout = by_kind.get(kind) or by_kind.get("content") or tgt["layouts"][0]["name"]
         spec = {"layout": layout, "title": title or "", "notes": summ["notes"] or None, "sources": ["starting deck slide %d" % i], "origin_slide": i}
+        if kind == "title" and i == 1:
+            spec["footer"] = False  # academic convention: no slide number/footer on the cover; override in plan if the workorder says otherwise
         if kind == "title":
             spec["subtitle"] = sub or ("\n".join(b if isinstance(b, str) else " ".join(b) for b in bodies[0]) if bodies else "")
         else:
@@ -2182,6 +2184,76 @@ def cmd_verify(a):
             print("  slide %d %s: unsupported=%s quotes_not_found=%s sources=%s" % (r["slide"], (r["title"] or "")[:40], [x["value"] for x in r["numbers_unsupported"]], r["quotes_not_found"], r["sources"]))
 
 
+def cmd_fitgain(a):
+    """Fair in-run comparison for template adaptation: the SAME compliance checks run on the starting deck (before)
+    and on the adapted deck (after) against the target template, plus a per-slide rule map
+    (template layout/theme value -> before -> after). Machine-generated: copy it, never hand-write it."""
+    import contextlib, io, tempfile, types
+    rep = {"tool": "pptkit fitgain", "template": a.template, "before": a.before, "after": a.after,
+           "comparison": "identical checks (pptkit check --template) on the starting deck and on the adapted deck; "
+                         "measures how far each deck conforms to the target template. In-run self comparison, not the platform base agent."}
+    runs = {}
+    for tag, deck in (("before", a.before), ("after", a.after)):
+        tmp = tempfile.NamedTemporaryFile(suffix=".json", delete=False).name
+        ns = types.SimpleNamespace(pptx=deck, plan=None, pdf=None, template=a.template, out=tmp, slides=None,
+                                   min_font=a.min_font, require_notes=False)
+        with contextlib.redirect_stdout(io.StringIO()):
+            cmd_check(ns)
+        runs[tag] = json.load(open(tmp, encoding="utf-8"))
+        os.unlink(tmp)
+    rows = []
+    for c in runs["after"]["checks"]:
+        b = next((x for x in runs["before"]["checks"] if x["check"] == c["check"]), None)
+        rows.append({"check": c["check"], "level": c["level"], "before": None if b is None else b["pass"], "after": c["pass"]})
+    rep["deck_checks"] = rows
+    tinfo = template_info(Pkg(a.template))
+    tl = {l["name"] for l in tinfo["layouts"]}
+    infos = {t: template_info(Pkg(d)) for t, d in (("before", a.before), ("after", a.after))}
+    rep["theme_rule_map"] = {
+        "theme_fonts": {"template": tinfo["masters"][0]["fonts"], "before": infos["before"]["masters"][0]["fonts"], "after": infos["after"]["masters"][0]["fonts"]},
+        "theme_colors_equal_template": {"before": infos["before"]["masters"][0]["colors"] == tinfo["masters"][0]["colors"],
+                                        "after": infos["after"]["masters"][0]["colors"] == tinfo["masters"][0]["colors"]},
+        "slide_size_in": {"template": tinfo["slide_size_in"], "before": infos["before"]["slide_size_in"], "after": infos["after"]["slide_size_in"]}}
+    per = []
+    sb, sa = runs["before"]["slides"], runs["after"]["slides"]
+    for i in range(max(len(sb), len(sa))):
+        b = sb[i] if i < len(sb) else {}
+        f = sa[i] if i < len(sa) else {}
+        per.append({"slide": i + 1, "title": (f.get("title") or b.get("title") or "")[:80],
+                    "layout_before": b.get("layout"), "layout_after": f.get("layout"),
+                    "layout_from_template_after": f.get("layout") in tl if f else None,
+                    "issues_before": len(b.get("issues", [])), "issues_after": len(f.get("issues", [])),
+                    "explicit_geometry_before": b.get("explicit_geometry_placeholders"), "explicit_geometry_after": f.get("explicit_geometry_placeholders"),
+                    "issues_after_detail": f.get("issues", [])[:5]})
+    rep["slide_rule_map"] = per
+
+    def score(run, tag):
+        ok = sum(1 for c in run["checks"] if c["pass"])
+        sl = run["slides"]
+        tmpl = sum(1 for s in sl if s.get("layout") in tl)
+        clean = sum(1 for s in sl if not s.get("issues"))
+        return {"checks_passed": ok, "checks_total": len(run["checks"]), "slides": len(sl),
+                "slides_on_template_layouts": tmpl, "slides_without_issues": clean,
+                "fit_rate": round((ok + tmpl + clean) / max(1, len(run["checks"]) + 2 * len(sl)), 4)}
+    rep["summary"] = {"before": score(runs["before"], "before"), "after": score(runs["after"], "after")}
+    rep["summary"]["fit_rate_gain_pp"] = round(100 * (rep["summary"]["after"]["fit_rate"] - rep["summary"]["before"]["fit_rate"]), 2)
+    rep["remaining_issues_after"] = [r for r in per if r["issues_after"]]
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)) or ".", exist_ok=True)
+    json.dump(rep, open(a.out, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    md = ["# Template fit: starting deck vs adapted deck (same checks, same run)", "", rep["comparison"], "",
+          "| | before | after |", "|---|---|---|"]
+    for k in ("checks_passed", "slides_on_template_layouts", "slides_without_issues", "fit_rate"):
+        md.append("| %s | %s | %s |" % (k, rep["summary"]["before"][k], rep["summary"]["after"][k]))
+    md += ["", "| slide | layout before | layout after | issues before | issues after |", "|---|---|---|---|---|"]
+    for r in per:
+        md.append("| %d | %s | %s | %s | %s |" % (r["slide"], r["layout_before"], r["layout_after"], r["issues_before"], r["issues_after"]))
+    open(os.path.splitext(a.out)[0] + ".md", "w", encoding="utf-8").write("\n".join(md) + "\n")
+    print("fitgain: fit_rate before=%s after=%s (+%s pp); slides on template layouts %s -> %s; slide issues %d -> %d; written %s"
+          % (rep["summary"]["before"]["fit_rate"], rep["summary"]["after"]["fit_rate"], rep["summary"]["fit_rate_gain_pp"],
+             rep["summary"]["before"]["slides_on_template_layouts"], rep["summary"]["after"]["slides_on_template_layouts"],
+             sum(r["issues_before"] for r in per), sum(r["issues_after"] for r in per), a.out))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd")
@@ -2211,6 +2283,7 @@ def main():
     p = sp.add_parser("blank-template"); p.add_argument("--out", required=True); p.add_argument("--title-font", default="Arial"); p.add_argument("--body-font", default="Arial")
     p.add_argument("--ea-font", default="Noto Sans CJK SC"); p.add_argument("--accent", default="1F4E79")
     p = sp.add_parser("diff"); p.add_argument("before"); p.add_argument("after"); p.add_argument("--build-report"); p.add_argument("--out")
+    p = sp.add_parser("fitgain"); p.add_argument("before"); p.add_argument("after"); p.add_argument("--template", required=True); p.add_argument("--min-font", default="12"); p.add_argument("--out", required=True)
     p = sp.add_parser("crop"); p.add_argument("image"); p.add_argument("--box", required=True, help="x0,y0,x1,y1 as fractions (0-1) or pixels"); p.add_argument("--out", required=True)
     a = ap.parse_args()
     if not a.cmd:

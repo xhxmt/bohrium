@@ -45,3 +45,7 @@ python3 $K result --case /input/case.json --base draft.json --out /app/output/re
 
 ## 维护
 版本 1.0.0（2026-12）。MIT 许可。问题与改进：GitHub 仓库 issue。
+
+## 1.1.0 changes
+- `dakit gain`: in-run fair comparison (naive reading of the same raw input vs the checked table), written to `gain_report.json/.md` and inlined in result.json.
+- Reports follow the case language (Chinese case -> Chinese report).

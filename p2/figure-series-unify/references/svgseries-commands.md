@@ -13,3 +13,6 @@ Style file keys understood (any subset): `palette` / `colors` (role -> hex, or l
 Asset map: `{"assets": [{"object": "sample tube", "file": "sample_tube.svg", "aliases": ["tube"], "max_count": 2}]}` or `{"sample tube": "sample_tube.svg"}`. An element is replaced when its id/class/data-object/title matches the object name or an alias; the asset is scaled to the element's box (rect/image/use/circle/ellipse or a group containing them) and centred.
 Terms (CSV/JSON): columns like `variant,canonical` (also alias/preferred/source/target); `a;b` lists several variants.
 Size roles are decided per figure: largest size -> title (if the style has one), smallest of >= 3 sizes -> annotation, others -> label.
+
+## stylegain
+`python3 $S stylegain <unified.svg ...> --orig <original.svg ...> --config series/series_config.json --out /app/output/style_gain.json` - identical style metrics on originals and unified figures (font families, off-palette colours, off-ladder font sizes, off-style stroke widths, text count, assets placed); writes `style_gain.json/.md` with per-figure before/after and a summary (`deviations_before/after`).

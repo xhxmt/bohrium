@@ -39,3 +39,6 @@ Never place content on `Blank` unless the source slide is intentionally empty.
 
 ## 5. Deck-wide consistency checklist
 Same layout for same role; title positions identical within a layout (inherited); slide numbers on every non-cover slide; the target template's own sample slides removed (the builder does this) but every slide of the starting deck kept 1:1; no slides on layouts outside the target template; notes kept; PDF page count = slide count.
+
+## Slide numbers on the cover
+`retemplate` sets `"footer": false` on slide 1 when it is a title/cover slide (no page number on the cover is the usual rule). If the workorder says the cover must carry a number/footer too, set `"footer": true` on that slide; if it says other title-like slides (section dividers) carry no number, set `"footer": false` there.

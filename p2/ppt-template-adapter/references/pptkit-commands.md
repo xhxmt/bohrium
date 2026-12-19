@@ -24,3 +24,6 @@ Notes
 - A slide with body text plus an image/table on a one-content layout is switched to the template's two-content layout (`layout_switched` in the build report).
 - If the template has no notes master, `build` creates a minimal one so speaker notes work in PowerPoint and LibreOffice.
 - All template sample slides are removed unless kept with `{"keep": n}` (from `--base`).
+
+## fitgain (template adaptation: fair before/after comparison)
+`python3 $P fitgain <start.pptx> /app/output/presentation.pptx --template <target.pptx> --min-font 14 --out /app/output/fit_gain.json` runs the identical `check --template` on the starting deck and on the adapted deck and writes `fit_gain.json/.md`: deck checks before/after, theme rule map (template fonts/colours/size -> before -> after), per-slide rule map (layout before/after, issues before/after), `summary.fit_rate` and `fit_rate_gain_pp`. Machine-generated evidence: copy it into result.json with `--set-json fit_gain=...`, never retype it.

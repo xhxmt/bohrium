@@ -16,6 +16,8 @@ numpy/scipy (exact tests), matplotlib (figures; SVG fallback otherwise).
   chisq SRC --a col --b col [--out F]          contingency test + Cramer's V
   plot SRC --kind box|strip|bar|hist|scatter|line|heatmap|corr --y v [--x/--group g] --out-prefix P
                                                publication figure (PNG 300dpi + SVG + PDF) + figure_spec.json
+  gain --raw SRC --clean cleaned.csv --value v[,w] [--group g] [--quality quality_report.json] --out gain_report.json
+                                               fair in-run comparison: naive reading of the same raw input vs cleaned
   chartcheck SPEC.json                         re-derive plotted values from data; check dpi, size, palette, labels
   fill TEMPLATE.md --json a.json[,b.json] --out F.md   replace {{file.key.path|fmt}} with values from results
   checknums REPORT.md --json a.json[,b.json]   every number in the report must come from a result file
@@ -31,7 +33,7 @@ import argparse, json, math, os, re, shutil, statistics, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import dakit_core as C
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 OKABE_ITO = ["#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7", "#56B4E9", "#F0E442", "#000000"]
 MARKERS = ["o", "s", "^", "D", "v", "P", "X", "*"]
 HATCHES = ["", "//", "..", "xx", "\\\\", "++", "--", "oo"]
@@ -1469,6 +1471,148 @@ def cmd_checknums(a):
     print("checknums: %d numbers in report, %d unmatched: %s" % (len(found), len(set(unmatched)), sorted(set(unmatched))[:40]))
 
 
+
+# ----------------------------------------------------------------- gain (in-run fair comparison)
+PANDAS_NA = {"", "#N/A", "#N/A N/A", "#NA", "-1.#IND", "-1.#QNAN", "-NaN", "-nan", "1.#IND", "1.#QNAN", "<NA>",
+             "N/A", "NA", "NULL", "NaN", "None", "n/a", "nan", "null"}
+
+
+def _naive_float(s):
+    """What pandas.read_csv + astype(float) would give: sentinel codes stay numbers, '12,5'/'<0.1'/'5 mg' are lost."""
+    t = s.strip() if isinstance(s, str) else s
+    if t is None or t in PANDAS_NA:
+        return None
+    try:
+        v = float(t)
+    except (TypeError, ValueError):
+        return None
+    return None if math.isnan(v) else v
+
+
+def _group_stats(pairs):
+    by = {}
+    for g, v in pairs:
+        if v is not None:
+            by.setdefault(g, []).append(v)
+    out = {}
+    for g in sorted(by, key=_natkey):
+        d = C.describe(by[g])
+        out[g] = {k: d.get(k) for k in ("n", "mean", "sd", "median", "min", "max")}
+    return by, out
+
+
+def _omnibus(by):
+    gs = [v for v in by.values() if len(v) >= 2]
+    if len(gs) < 2:
+        return None
+    try:
+        if len(gs) == 2:
+            r = C.welch_t(gs[0], gs[1])
+            return {"test": r["test"], "statistic": r["t"], "p": r["p"]}
+        r = C.anova_oneway(gs)
+        return {"test": r["test"], "statistic": r["F"], "p": r["p"]}
+    except Exception as e:  # zero variance etc.
+        return {"error": str(e)}
+
+
+def cmd_gain(a):
+    """Same raw input, two readings: naive (pandas defaults: no dedup, no label normalisation, sentinel codes as
+    numbers, unparseable cells dropped silently) vs this Skill's cleaned table. Records every difference that changes
+    a reported number, so the gain is shown by computation, not claimed."""
+    raw = C.read_table(a.raw)
+    cl = C.read_table(a.clean)
+    values = [v.strip() for v in a.value.split(",") if v.strip()]
+    rep = {"tool": "dakit gain %s" % VERSION,
+           "comparison": "in-run self comparison on identical input: NAIVE = raw table read as-is (pandas-default parsing, "
+                         "duplicates kept, group labels not normalised, sentinel codes such as -999 kept as numbers, "
+                         "unparseable cells silently dropped); SKILL = cleaned table produced by the rules in this run. "
+                         "This is not the platform's base-agent run; it isolates the effect of the cleaning/checking step.",
+           "raw": {"source": a.raw, "n_rows": len(raw["rows"])}, "skill": {"source": a.clean, "n_rows": len(cl["rows"])},
+           "group": a.group, "columns": {}, "issues_naive_would_miss": [], "material_differences": []}
+    if os.path.exists(a.raw.split("::")[0]):
+        rep["raw"]["sha256"] = C.sha256(a.raw.split("::")[0])
+    rep["skill"]["sha256"] = C.sha256(a.clean)
+    if a.quality and os.path.exists(a.quality):
+        q = json.load(open(a.quality, encoding="utf-8"))
+        rep["cleaning_summary"] = {k: q.get(k) for k in ("n_rows_input", "n_rows_output", "n_rows_removed_as_duplicates",
+                                                          "n_flags", "n_changes", "duplicate_groups")}
+        nd = q.get("n_rows_removed_as_duplicates") or 0
+        if nd:
+            rep["issues_naive_would_miss"].append("%d duplicate record(s) would be counted twice" % nd)
+        if q.get("n_flags"):
+            rep["issues_naive_would_miss"].append("%d cell(s) outside dictionary ranges/rules flagged (naive: unflagged)" % q["n_flags"])
+    if a.group:
+        if a.group not in raw["columns"] or a.group not in cl["columns"]:
+            raise SystemExit("group column %r missing in raw or cleaned table" % a.group)
+        g_raw = C.column_values(raw, a.group)
+        g_cl = [x.strip() for x in C.column_values(cl, a.group)]
+        lr, lc = sorted(set(g_raw), key=_natkey), sorted(set(x for x in g_cl if x), key=_natkey)
+        rep["group_labels"] = {"naive": lr, "skill": lc}
+        if len(lr) != len(lc):
+            rep["issues_naive_would_miss"].append("group column %r: naive sees %d distinct labels %s, cleaned %d %s"
+                                                  % (a.group, len(lr), lr[:12], len(lc), lc[:12]))
+    else:
+        g_raw = ["all"] * len(raw["rows"])
+        g_cl = ["all"] * len(cl["rows"])
+    for v in values:
+        if v not in raw["columns"] or v not in cl["columns"]:
+            rep["columns"][v] = {"error": "column missing in raw or cleaned table"}
+            continue
+        rv = C.column_values(raw, v)
+        naive = [_naive_float(x) for x in rv]
+        kinds = {}
+        for x in rv:
+            k = C.classify_raw(x)[0]
+            kinds[k] = kinds.get(k, 0) + 1
+        sentinel_as_number = sum(1 for x, n in zip(rv, naive) if n is not None and C.classify_raw(x)[0] == "sentinel")
+        lost = sum(1 for x, n in zip(rv, naive) if n is None and C.classify_raw(x)[0] in ("number", "censored"))
+        skill = [C.to_float(x) for x in C.column_values(cl, v)]
+        by_n, st_n = _group_stats(zip(g_raw, naive))
+        by_s, st_s = _group_stats(zip(g_cl, skill))
+        col = {"raw_cell_kinds": kinds, "naive_sentinels_read_as_numbers": sentinel_as_number,
+               "naive_parse_lost_numeric_cells": lost, "naive": st_n, "skill": st_s,
+               "omnibus": {"naive": _omnibus(by_n), "skill": _omnibus(by_s)}, "deltas": {}}
+        for g in sorted(set(st_n) | set(st_s), key=_natkey):
+            n_, s_ = st_n.get(g, {}), st_s.get(g, {})
+            d = {"n_naive": n_.get("n"), "n_skill": s_.get("n"), "mean_naive": n_.get("mean"), "mean_skill": s_.get("mean")}
+            if n_.get("mean") is not None and s_.get("mean") is not None:
+                d["mean_diff"] = n_["mean"] - s_["mean"]
+                d["rel_diff_pct"] = 100 * d["mean_diff"] / s_["mean"] if s_["mean"] else None
+            col["deltas"][g] = d
+            big = (d.get("rel_diff_pct") is not None and abs(d["rel_diff_pct"]) >= 1) or n_.get("n") != s_.get("n")
+            if big:
+                rep["material_differences"].append({"column": v, "group": g, **d})
+        on, os_ = col["omnibus"]["naive"], col["omnibus"]["skill"]
+        if on and os_ and on.get("p") is not None and os_.get("p") is not None and (on["p"] < 0.05) != (os_["p"] < 0.05):
+            rep["issues_naive_would_miss"].append("%s: significance conclusion flips (naive p=%s vs cleaned p=%s)"
+                                                  % (v, C.fmt_p(on["p"]), C.fmt_p(os_["p"])))
+        if sentinel_as_number:
+            rep["issues_naive_would_miss"].append("%s: %d sentinel code cell(s) would enter the statistics as numbers"
+                                                  % (v, sentinel_as_number))
+        if lost:
+            rep["issues_naive_would_miss"].append("%s: %d numeric cell(s) with units/decimal commas/qualifiers would be silently lost"
+                                                  % (v, lost))
+        rep["columns"][v] = col
+    rep["verdict"] = ("cleaning changes reported numbers: %d group/column cell(s) differ (|rel diff| >= 1%% or n differs)"
+                      % len(rep["material_differences"])) if rep["material_differences"] else \
+        "no reported number changes between naive and cleaned reading (cleaning was neutral for these columns)"
+    jdump(rep, a.out)
+    if a.out:
+        md = ["# Fair comparison: naive reading vs this Skill (same input, same run)", "", rep["comparison"], "",
+              "| column | group | n naive | n skill | mean naive | mean skill | rel diff % |", "|---|---|---|---|---|---|---|"]
+        for v, col in rep["columns"].items():
+            for g, d in col.get("deltas", {}).items():
+                md.append("| %s | %s | %s | %s | %s | %s | %s |" % (v, g, d.get("n_naive"), d.get("n_skill"), C.fmt(d.get("mean_naive"), 4),
+                                                                   C.fmt(d.get("mean_skill"), 4), C.fmt(d.get("rel_diff_pct"), 2)))
+        md += ["", "Issues a naive analysis would miss:"] + ["- " + x for x in rep["issues_naive_would_miss"] or ["none detected"]]
+        md += ["", "Verdict: " + rep["verdict"]]
+        with open(os.path.splitext(a.out)[0] + ".md", "w", encoding="utf-8") as f:
+            f.write("\n".join(md) + "\n")
+    print(rep["verdict"])
+    for x in rep["issues_naive_would_miss"]:
+        print(" -", x)
+
+
 def cmd_result(a):
     case = {}
     if a.case and os.path.exists(a.case):
@@ -1616,6 +1760,8 @@ def main():
     p.add_argument("--width", type=float, default=3.5); p.add_argument("--height", type=float, default=2.8); p.add_argument("--dpi", type=int, default=300)
     p.add_argument("--width-mm", type=float, help="exact width in mm (overrides --width), e.g. 85 or 180"); p.add_argument("--height-mm", type=float)
     p.add_argument("--formats", default="png,svg,pdf"); p.add_argument("--out-prefix", required=True)
+    p = sp.add_parser("gain"); p.add_argument("--raw", required=True); p.add_argument("--clean", required=True); p.add_argument("--value", required=True)
+    p.add_argument("--group"); p.add_argument("--quality"); p.add_argument("--out")
     p = sp.add_parser("chartcheck"); p.add_argument("spec"); p.add_argument("--out")
     p = sp.add_parser("fill"); p.add_argument("template"); p.add_argument("--json", required=True); p.add_argument("--out", required=True)
     p = sp.add_parser("checknums"); p.add_argument("report"); p.add_argument("--json", required=True); p.add_argument("--out"); p.add_argument("--allow", help="comma list of extra numbers stated in the task (e.g. total n)")
