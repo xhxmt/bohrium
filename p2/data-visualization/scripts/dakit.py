@@ -69,6 +69,40 @@ def env_info():
     return info
 
 
+def split_cols(spec, columns):
+    """Comma list of column names where names may themselves contain commas (e.g. 'strength(MPa, megapascals)'):
+    exact column first, then split only on commas outside parentheses/brackets, then greedy re-join to known columns."""
+    if spec is None:
+        return []
+    spec = spec.strip()
+    if spec in columns:
+        return [spec]
+    parts, buf, depth = [], "", 0
+    for ch in spec:
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth = max(0, depth - 1)
+        if ch == "," and depth == 0:
+            parts.append(buf)
+            buf = ""
+        else:
+            buf += ch
+    parts.append(buf)
+    out, i = [], 0
+    while i < len(parts):
+        for j in range(len(parts), i, -1):
+            cand = ",".join(parts[i:j]).strip()
+            if cand in columns:
+                out.append(cand)
+                i = j
+                break
+        else:
+            out.append(parts[i].strip())
+            i += 1
+    return [x for x in out if x]
+
+
 # ----------------------------------------------------------------- inventory
 def cmd_inventory(a):
     root = a.root
@@ -257,10 +291,19 @@ def profile_table(t, key=None):
 
 def cmd_profile(a):
     t = C.read_table(a.src)
-    key = a.key.split(",") if a.key else None
+    key = split_cols(a.key, t["columns"]) if a.key else None
     out = profile_table(t, key)
     jdump(out, a.out)
     print("profile %s: %d rows x %d cols" % (a.src, out["n_rows"], out["n_cols"]))
+    m = t.get("meta", {})
+    out.setdefault("read_notes", {k: m[k] for k in ("headerless", "header_repaired", "table_choice") if k in m})
+    jdump(out, a.out)
+    for k in ("headerless", "header_repaired"):
+        if m.get(k):
+            print("  NOTE %s: %s" % (k, m[k]))
+    if m.get("table_choice"):
+        tc = m["table_choice"]
+        print("  NOTE sqlite table: chose %r of %s (%s)" % (tc["chosen"], [(c["table"], c["rows"]) for c in tc["candidates"]], tc["rule"]))
     for f in out["fields"]:
         s = "  %-28s %-11s miss=%s" % (f["field"][:28], f["inferred_type"], f["missing_like_tokens"] or 0)
         if "stats" in f:
@@ -663,7 +706,7 @@ def load_cols(src, cols, by=None, where=None):
 
 def cmd_describe(a):
     t = C.read_table(a.src)
-    cols = a.cols.split(",") if a.cols else [c for c in t["columns"] if C.infer_type(C.column_values(t, c))[0] in ("numeric", "integer")]
+    cols = split_cols(a.cols, t["columns"]) if a.cols else [c for c in t["columns"] if C.infer_type(C.column_values(t, c))[0] in ("numeric", "integer")]
     res = {"source": a.src, "by": a.by, "results": [], "env": env_info()}
     groups = [None]
     if a.by:
@@ -894,7 +937,7 @@ def cmd_corr(a):
 
 def cmd_regress(a):
     t = C.read_table(a.src)
-    xs = a.x.split(",")
+    xs = split_cols(a.x, t["columns"])
     cols = [a.y] + xs
     idx = [t["columns"].index(c) for c in cols]
     Y, X, drop = [], [], 0
@@ -980,16 +1023,93 @@ def _has_cjk(s):
     return bool(re.search(r"[㐀-鿿]", s or ""))
 
 
+def _agg_err(d, how):
+    if len(d) < 2:
+        return 0.0
+    sd = statistics.stdev(d)
+    if how == "sd":
+        return sd
+    se = sd / math.sqrt(len(d))
+    return se if how == "se" else C.t_ppf(0.975, len(d) - 1) * se
+
+
+def _bin_group(t, a):
+    """Turn a numeric grouping column into ordered bins (quantiles or given cut points); write the binned table so the
+    figure, chartcheck and the standalone script all use the same data."""
+    col = a.group
+    if col not in t["columns"]:
+        raise SystemExit("group column %r not found" % col)
+    vals = [C.to_float(v) for v in C.column_values(t, col)]
+    num = sorted(v for v in vals if v is not None)
+    if not num:
+        raise SystemExit("group column %r has no numeric values to bin" % col)
+    if a.group_cuts:
+        cuts = [float(x) for x in a.group_cuts.split(",")]
+        rule = "given cut points"
+    else:
+        k = max(2, int(a.group_bins))
+        cuts = sorted(set(C.quantile(num, i / k) for i in range(1, k)))
+        rule = "%d quantile bins" % k
+    edges = [num[0]] + cuts + [num[-1]]
+
+    def lab(i):
+        lo, hi = edges[i], edges[i + 1]
+        return "%s–%s" % (("%.4g" % lo), ("%.4g" % hi))
+    labels = [lab(i) for i in range(len(edges) - 1)]
+    newcol = "%s (binned)" % col
+    out_rows = []
+    counts = {l: 0 for l in labels}
+    for r, v in zip(t["rows"], vals):
+        if v is None:
+            b = ""
+        else:
+            i = 0
+            while i < len(cuts) and v > cuts[i]:
+                i += 1
+            b = labels[i]
+            counts[b] += 1
+        out_rows.append(r + [b])
+    cols = t["columns"] + [newcol]
+    path = a.out_prefix + "_data.csv"
+    os.makedirs(os.path.dirname(os.path.abspath(path)) or ".", exist_ok=True)
+    C.write_csv(path, cols, out_rows)
+    a.group = newcol
+    a.src = os.path.abspath(path)
+    if not a.order:
+        a.order = ",".join(labels)
+    info = {"column": col, "rule": rule, "edges": edges, "labels": labels, "n_per_bin": counts,
+            "intervals": "first bin closed [min, c1], later bins (c_i, c_i+1]", "binned_table": path, "original_source": a.src}
+    print("group %r binned (%s): %s" % (col, rule, counts))
+    return {"columns": cols, "rows": out_rows, "meta": dict(t.get("meta", {}), binned_from=a.src)}, info
+
+
 def cmd_plot(a):
     if a.width_mm:
         a.width = a.width_mm / 25.4
     if a.height_mm:
         a.height = a.height_mm / 25.4
     t = C.read_table(a.src)
+    binning = None
+    repaired = None
+    if a.group and (getattr(a, "group_bins", None) or getattr(a, "group_cuts", None)):
+        t, binning = _bin_group(t, a)
+    elif any(k in t.get("meta", {}) for k in ("headerless", "header_repaired")):
+        # the raw file cannot be re-read with a plain CSV reader: freeze the table as read
+        rp = a.out_prefix + "_data.csv"
+        os.makedirs(os.path.dirname(os.path.abspath(rp)) or ".", exist_ok=True)
+        C.write_csv(rp, t["columns"], t["rows"])
+        repaired = {"original_source": a.src, "table_as_read": rp, "notes": {k: t["meta"][k] for k in ("headerless", "header_repaired") if k in t["meta"]}}
+        a.src = os.path.abspath(rp)
     plt, fontinfo = _mpl()
     spec = {"source": a.src, "kind": a.kind, "x": a.x, "y": a.y, "group": a.group, "error": a.error, "title": a.title,
             "xlabel": a.xlabel, "ylabel": a.ylabel, "width_in": a.width, "height_in": a.height, "dpi": a.dpi, "palette": "Okabe-Ito (colour-blind safe) + marker/hatch redundancy",
             "fonts": fontinfo, "elements": [], "files": {}, "env": env_info(), "warnings": []}
+    if repaired:
+        spec["input_as_read"] = repaired
+    if binning:
+        spec["group_binning"] = binning
+        spec["source"] = binning["binned_table"]
+        spec["group"] = a.group
     labels_text = " ".join(filter(None, [a.xlabel, a.ylabel, a.title]))
     if _has_cjk(labels_text) and not fontinfo.get("cjk_fonts"):
         spec["warnings"].append("Chinese text requested but no CJK font found: glyphs would be boxes; use English labels or install a CJK font")
@@ -1078,11 +1198,32 @@ def cmd_plot(a):
             if kind == "line":
                 pts.sort()
             px, py = [p[0] for p in pts], [p[1] for p in pts]
+            byx = {}
+            for x_, y_ in pts:
+                byx.setdefault(x_, []).append(y_)
+            agg = kind == "line" and any(len(v) > 1 for v in byx.values())
             if kind == "scatter":
                 ax.scatter(px, py, s=10, color=OKABE_ITO[i % 8], marker=MARKERS[i % 8], alpha=0.75, linewidths=0, label=n)
+            elif agg:
+                # replicated x: never connect raw rows; plot mean +/- error per x, raw points faint underneath
+                ax.scatter(px, py, s=4, color=OKABE_ITO[i % 8], marker=MARKERS[i % 8], alpha=0.18, linewidths=0)
+                per = []
+                for x_ in sorted(byx):
+                    d = byx[x_]
+                    m = sum(d) / len(d)
+                    e = _agg_err(d, a.error)
+                    per.append({"x": x_, "n": len(d), "mean": m, "err": e})
+                ax.errorbar([q["x"] for q in per], [q["mean"] for q in per], yerr=[q["err"] or 0 for q in per], color=OKABE_ITO[i % 8],
+                            marker=MARKERS[i % 8], ms=3.5, capsize=2, linewidth=1.2, label=n)
             else:
                 ax.plot(px, py, color=OKABE_ITO[i % 8], marker=MARKERS[i % 8], ms=3, label=n)
             el = {"category": n, "n": len(pts), "x_min": min(px) if px else None, "x_max": max(px) if px else None, "y_min": min(py) if py else None, "y_max": max(py) if py else None}
+            if agg:
+                small = [q["x"] for q in per if q["n"] < 3]
+                if small:
+                    spec["warnings"].append("group %s: x values %s have n < 3, their error bars are unreliable (state this in the caption or drop/merge them)" % (n, small[:8]))
+                el["aggregated_per_x"] = per
+                el["aggregation"] = "mean per x value; error bar = %s; raw observations shown faint" % a.error
             if a.fit and len(px) > 2:
                 pr = C.pearson(px, py)
                 o = pr["ols"]
@@ -1094,9 +1235,10 @@ def cmd_plot(a):
             ax.set_xscale("log")
         if a.logy:
             ax.set_yscale("log")
-        spec["encoding"] = "%s plot; colour+marker = %s%s" % (kind, a.group or "single series", "; dashed = OLS fit" if a.fit else "")
+        spec["encoding"] = "%s plot; colour+marker = %s%s%s" % (kind, a.group or "single series", "; dashed = OLS fit" if a.fit else "",
+                                                             "; replicated x values: points = mean per x, bars = %s, faint dots = raw observations" % a.error if any(e.get("aggregated_per_x") for e in spec["elements"]) else "")
     elif kind in ("corr", "heatmap"):
-        cols = a.cols.split(",") if a.cols else [c for c in t["columns"] if C.infer_type(C.column_values(t, c))[0] in ("numeric", "integer") and c != a.group]
+        cols = split_cols(a.cols, t["columns"]) if a.cols else [c for c in t["columns"] if C.infer_type(C.column_values(t, c))[0] in ("numeric", "integer") and c != a.group]
         M = []
         for c1 in cols:
             row = []
@@ -1125,7 +1267,10 @@ def cmd_plot(a):
     if a.title:
         ax.set_title(a.title, fontsize=9)
     if kind in ("scatter", "line", "hist") and gnames:
-        ax.legend(frameon=False, title=a.group)
+        lt = a.group if len(a.group or "") <= 28 else None
+        ax.legend(frameon=False, title=lt, fontsize=6.5, title_fontsize=7, loc="best")
+        if lt is None:
+            spec["legend_note"] = "legend title omitted (long column name); grouping named in the caption/encoding"
     if a.panel:
         ax.text(-0.12, 1.04, a.panel, transform=ax.transAxes, fontsize=10, fontweight="bold", va="bottom")
     for fmt_ in a.formats.split(","):
@@ -1159,7 +1304,7 @@ def _standalone_script(a, spec):
         src, sub if sub and sub.strip().lower().startswith(("select", "with")) else 'SELECT * FROM "%s"' % (sub or "")) if sub else
         "import csv\nrows = list(csv.DictReader(open(%r, encoding='utf-8-sig')))\n" % src)
     L = ["#!/usr/bin/env python3", "# Standalone re-draw of %s (generated by dakit plot; same data, same encoding)." % os.path.basename(a.out_prefix),
-         "import matplotlib", "matplotlib.use('Agg')", "import matplotlib.pyplot as plt", load,
+         "import math, statistics", "import matplotlib", "matplotlib.use('Agg')", "import matplotlib.pyplot as plt", load,
          "def num(v):\n    try:\n        return float(v)\n    except (TypeError, ValueError):\n        return None  # missing / non-numeric values are excluded (counts in the spec)\n",
          "COLORS = %r  # Okabe-Ito, colour-blind safe" % OKABE_ITO[:8], "MARKERS = %r" % MARKERS, "HATCHES = %r" % HATCHES,
          "plt.rcParams.update({'font.size': 8, 'pdf.fonttype': 42, 'svg.fonttype': 'none', 'axes.spines.top': False, 'axes.spines.right': False})",
@@ -1190,7 +1335,24 @@ def _standalone_script(a, spec):
         L.append("groups = %r" % (groups if a.group else [None]))
         L.append("for i, g in enumerate(groups):\n    pts = [(num(r[%r]), num(r[%r])) for r in rows if g is None or r[%r].strip() == g]\n    pts = sorted((x, y) for x, y in pts if x is not None and y is not None)" % (a.x, a.y, a.group or a.x))
         L.append("    xs, ys = [p[0] for p in pts], [p[1] for p in pts]")
-        L.append("    ax.%s(xs, ys, %scolor=COLORS[i %% 8], marker=MARKERS[i %% 8], label=g)" % ("scatter" if a.kind == "scatter" else "plot", "s=10, alpha=0.75, " if a.kind == "scatter" else "ms=3, "))
+        if a.kind == "line":
+            err_expr = {"sd": "sd", "se": "se"}.get(a.error, "__import__('scipy.stats', fromlist=['t']).t.ppf(0.975, len(d) - 1) * se")
+            L.append("\n".join([
+                "    byx = {}",
+                "    for x, y in pts:",
+                "        byx.setdefault(x, []).append(y)",
+                "    if any(len(v) > 1 for v in byx.values()):",
+                "        ax.scatter(xs, ys, s=4, color=COLORS[i % 8], marker=MARKERS[i % 8], alpha=0.18, linewidths=0)",
+                "        ux = sorted(byx); mu = [statistics.mean(byx[x]) for x in ux]",
+                "        def _e(d):",
+                "            if len(d) < 2: return 0.0",
+                "            sd = statistics.stdev(d); se = sd / math.sqrt(len(d))",
+                "            return " + err_expr,
+                "        ax.errorbar(ux, mu, yerr=[_e(byx[x]) for x in ux], color=COLORS[i % 8], marker=MARKERS[i % 8], ms=3.5, capsize=2, linewidth=1.2, label=g)",
+                "    else:",
+                "        ax.plot(xs, ys, ms=3, color=COLORS[i % 8], marker=MARKERS[i % 8], label=g)"]))
+        else:
+            L.append("    ax.scatter(xs, ys, s=10, alpha=0.75, color=COLORS[i %% 8], marker=MARKERS[i %% 8], label=g)")
         if a.fit:
             L.append("    n = len(xs); mx = sum(xs) / n; my = sum(ys) / n\n    b = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sum((x - mx) ** 2 for x in xs); a0 = my - b * mx\n    ax.plot([min(xs), max(xs)], [a0 + b * min(xs), a0 + b * max(xs)], '--', color='black', linewidth=1)")
         if a.group:
@@ -1521,7 +1683,7 @@ def cmd_gain(a):
     a reported number, so the gain is shown by computation, not claimed."""
     raw = C.read_table(a.raw)
     cl = C.read_table(a.clean)
-    values = [v.strip() for v in a.value.split(",") if v.strip()]
+    values = split_cols(a.value, cl["columns"])
     rep = {"tool": "dakit gain %s" % VERSION,
            "comparison": "in-run self comparison on identical input: NAIVE = raw table read as-is (pandas-default parsing, "
                          "duplicates kept, group labels not normalised, sentinel codes such as -999 kept as numbers, "
@@ -1753,7 +1915,7 @@ def main():
     p = sp.add_parser("regress"); p.add_argument("src"); p.add_argument("--y", required=True); p.add_argument("--x", required=True); p.add_argument("--out")
     p = sp.add_parser("chisq"); p.add_argument("src"); p.add_argument("--a", required=True); p.add_argument("--b", required=True); p.add_argument("--out")
     p = sp.add_parser("plot"); p.add_argument("src"); p.add_argument("--kind", required=True, choices=["box", "strip", "bar", "violin", "hist", "scatter", "line", "heatmap", "corr"])
-    p.add_argument("--x"); p.add_argument("--y"); p.add_argument("--group"); p.add_argument("--order"); p.add_argument("--cols"); p.add_argument("--method", default="pearson")
+    p.add_argument("--x"); p.add_argument("--y"); p.add_argument("--group"); p.add_argument("--order"); p.add_argument("--group-bins", type=int, help="bin a numeric --group column into N quantile groups"); p.add_argument("--group-cuts", help="bin a numeric --group column at these cut points, e.g. 200,350"); p.add_argument("--cols"); p.add_argument("--method", default="pearson")
     p.add_argument("--error", default="ci95", choices=["ci95", "sd", "se"]); p.add_argument("--bins", type=int, default=20); p.add_argument("--fit", action="store_true")
     p.add_argument("--logx", action="store_true"); p.add_argument("--logy", action="store_true")
     p.add_argument("--xlabel"); p.add_argument("--ylabel"); p.add_argument("--title"); p.add_argument("--panel"); p.add_argument("--caption")

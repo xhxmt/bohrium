@@ -596,6 +596,32 @@ def cmd_check(a):
         print("  [%s] %s %s" % ("ok" if c["pass"] else "FAIL", c["check"], "" if c["pass"] else json.dumps(c["detail"], ensure_ascii=False)[:300]))
 
 
+def cmd_prompts(a):
+    """Style-locked prompts for an image-generation model, derived only from the confirmed series_config.
+    Use them only to draw a missing/replacement ICON asset; never to redraw data, text or a whole figure."""
+    cfg = json.load(open(a.config, encoding="utf-8"))
+    pal = cfg.get("palette") or {}
+    sw = cfg.get("stroke_widths") or {}
+    fam = cfg.get("font_family") or "sans-serif"
+    roles = [r.strip() for r in (a.objects or "").split(",") if r.strip()] or [k for k in (cfg.get("assets") or {})] or list(pal)
+    lock = ("flat vector scientific icon, plain white or transparent background, no text, no shadows, no gradients, no 3D, "
+            "outline stroke %s px, palette limited to %s, consistent with the existing series (font for any later labels: %s)"
+            % (sw.get("outline") or next(iter(sw.values()), 1.5), ", ".join("%s=%s" % (k, v) for k, v in pal.items()), fam))
+    items = []
+    for r in roles:
+        colour = pal.get(r) or pal.get("sample") or next(iter(pal.values()), "#000000")
+        items.append({"object": r, "fill_colour": colour,
+                      "prompt": "Draw a single %s as a %s. Main fill %s; outline %s." % (r.replace("_", " "), lock, colour, pal.get("connector", "#4d4d4d")),
+                      "negative_prompt": "text, numbers, axes, data marks, photo realism, extra objects, background scenery",
+                      "size_px": [256, 256], "use": "icon asset only; place with svgseries unify via the asset map; scientific content stays from the original SVG"})
+    out = {"tool": "svgseries prompts", "config": a.config, "style_lock": lock, "items": items,
+           "verification_after_generation": ["image opens and has the requested size", "dominant colours within the palette (dE<10) - otherwise reject",
+                                             "no text/digits in the image", "asset placed only where the asset map says; consistency check re-run"],
+           "fallback": "no image-generation tool in this environment -> keep the deterministic SVG path (approved asset SVGs) and record image_model_use.status = not_available"}
+    json.dump(out, open(a.out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print("prompts: %d style-locked prompt(s) written to %s" % (len(items), a.out))
+
+
 def cmd_stylegain(a):
     """Fair before/after comparison: the same style metrics, computed with the same series_config, on the original
     figures and on the unified figures. Machine evidence for result.json (copy, never retype)."""
@@ -698,6 +724,7 @@ def main():
     p.add_argument("--outdir", required=True); p.add_argument("--font"); p.add_argument("--snap", type=float, default=35.0, help="max CIE dE to snap a colour to the palette")
     p.add_argument("--keep-bw", action="store_true", default=True)
     p = sp.add_parser("check"); p.add_argument("svgs", nargs="+"); p.add_argument("--config", required=True); p.add_argument("--orig", nargs="*"); p.add_argument("--out")
+    p = sp.add_parser("prompts"); p.add_argument("--config", required=True); p.add_argument("--objects", help="comma list of objects/roles; default: mapped assets or palette roles"); p.add_argument("--out", required=True)
     p = sp.add_parser("stylegain"); p.add_argument("svgs", nargs="+"); p.add_argument("--orig", nargs="+", required=True); p.add_argument("--config", required=True); p.add_argument("--out", required=True)
     p = sp.add_parser("render"); p.add_argument("svgs", nargs="+"); p.add_argument("--outdir", required=True); p.add_argument("--dpi", type=int, default=150)
     a = ap.parse_args()

@@ -11,10 +11,14 @@ Budget: 64 model calls, 900 s, 16k tokens per reply. Let the scripts compute; ne
 
 Call discipline (aim for <= 40 calls): the dakit commands are tested - do not read `dakit.py`/`dakit_core.py` source; their JSON outputs, `self_check`, `chartcheck`, `checknums` and `gain` are the verification. Write a helper script only for something no command covers.
 
+Hard budget gates (the run is cut at 64 calls / 900 s and an unfinished run scores badly): by call 25 or ~400 s a complete result.json and the main deliverables must exist (status `partial` if needed); after call 45 or ~650 s start nothing new (no extra figures/slides/scripts/sensitivity analyses) - only finalize result.json and the report; stop before call 55.
+
 `examples/` in this skill is an invented demo: never read it or reuse its files, numbers or templates in a case; work only from `/input`.
 ## Workflow
 
-Language: write the report/captions in the language of `task.md`/`case.json` (Chinese case -> Chinese text; keep column names, units and codes exactly as in the data).
+Language: write the report/captions in the language of `task.md`/`case.json` (Chinese case -> Chinese text; keep column names, units and codes exactly as in the data). Figure axis/legend labels: Chinese only if `plot` finds a CJK font (no CJK WARNING); otherwise English labels with a Chinese caption. One version per figure - never a second language edition or a hand-written redraw script.
+
+Input reading: `profile`/`inventory` print `NOTE` lines - headerless files (first row kept as data; UCI iris/wine/concrete columns named from the UCI catalogue, otherwise col_1..n: rename from the case dictionary/.names), header repaired (unquoted commas inside parentheses), and the SQLite table chosen when none is named (auxiliary tables such as `notes` are skipped). Check them against the case; name a table explicitly with `db.sqlite::table`. Record these decisions in result.json `data_quality`/`exceptions`.
 
 
 1. **Read the case completely.** `ls -R /input`, then `cat /input/case.json` and the task file, every dictionary/README/workorder/schema note (`head -c 6000` for long files). Write down: `case_id`, every `output_contract` field (exact key names, types, file names), every question asked, the unit and meaning of each field used, declared missing codes, the grouping variable and the design (independent groups, paired/repeated, regression).
@@ -35,7 +39,7 @@ Language: write the report/captions in the language of `task.md`/`case.json` (Ch
    `compare` checks normality (Shapiro-Wilk per group) and equal variance (Brown-Forsythe), then picks Welch t / Mann-Whitney / ANOVA / Welch ANOVA / Kruskal-Wallis / paired t, adds the alternative test as sensitivity, Hedges g / eta^2 / omega^2 / epsilon^2 / Cliff's delta with CIs, and Tukey or Holm-adjusted post-hoc. Read its `decision_log`; override only with a reason written in the report.
    When several outcomes are tested, adjust across them (Holm) and say so.
 5b. **Fair comparison (1 call, required).** `python3 $K gain --raw SRC --clean <the table you analysed, e.g. /app/output/cleaned/cleaned.csv> --value <main outcome columns, comma list> [--group <g>] [--quality /app/output/cleaned/quality_report.json] --out /app/output/gain_report.json`. It re-reads the same raw input the naive way (pandas defaults: no dedup, codes like -999 as numbers, labels not normalised) and lists every reported number or conclusion that would change. Add a short "naive vs checked reading" table to the report from `gain_report.md`, and pass `--set-json gain_report=/app/output/gain_report.json` to the final `result` call. If it shows no difference, say so - never inflate.
-6. **One figure per main question** that shows the data, not just means: `python3 $K plot SRC --kind box --y v --group g --ylabel "Name (unit)" --out-prefix /app/output/figures/<v>_by_<g>` (scatter `--fit` for correlations), then `python3 $K chartcheck /app/output/figures/<v>_by_<g>_spec.json`.
+6. **One figure per main question** (continuous grouping variable: `--group <col> --group-bins 3`; replicated x in a line plot is averaged per x automatically) that shows the data, not just means: `python3 $K plot SRC --kind box --y v --group g --ylabel "Name (unit)" --out-prefix /app/output/figures/<v>_by_<g>` (scatter `--fit` for correlations), then `python3 $K chartcheck /app/output/figures/<v>_by_<g>_spec.json`.
 7. **Report with filled numbers.** Write `/app/work/report_template.md` using placeholders like `{{alcohol_by_class.primary_test.p|p}}`, then
    `python3 $K fill /app/work/report_template.md --json <all result JSONs> --out /app/output/report.md` and
    `python3 $K checknums /app/output/report.md --json <same JSONs> [--allow N_total]`. Fix until `unmatched` is empty.

@@ -11,10 +11,14 @@ Budget: 64 model calls, 900 s, 16k tokens per reply. Scripts do the counting; yo
 
 Call discipline (aim for <= 40 calls): the dakit commands are tested - do not read `dakit.py`/`dakit_core.py` source; their JSON outputs, `self_check`, `chartcheck`, `checknums` and `gain` are the verification. Write a helper script only for something no command covers.
 
+Hard budget gates (the run is cut at 64 calls / 900 s and an unfinished run scores badly): by call 25 or ~400 s a complete result.json and the main deliverables must exist (status `partial` if needed); after call 45 or ~650 s start nothing new (no extra figures/slides/scripts/sensitivity analyses) - only finalize result.json and the report; stop before call 55.
+
 `examples/` in this skill is an invented demo: never read it or reuse its files, numbers or templates in a case; work only from `/input`.
 ## Workflow
 
-Language: write the report/captions in the language of `task.md`/`case.json` (Chinese case -> Chinese text; keep column names, units and codes exactly as in the data).
+Language: write the report/captions in the language of `task.md`/`case.json` (Chinese case -> Chinese text; keep column names, units and codes exactly as in the data). Figure axis/legend labels: Chinese only if `plot` finds a CJK font (no CJK WARNING); otherwise English labels with a Chinese caption. One version per figure - never a second language edition or a hand-written redraw script.
+
+Input reading: `profile`/`inventory` print `NOTE` lines - headerless files (first row kept as data; UCI iris/wine/concrete columns named from the UCI catalogue, otherwise col_1..n: rename from the case dictionary/.names), header repaired (unquoted commas inside parentheses), and the SQLite table chosen when none is named (auxiliary tables such as `notes` are skipped). Check them against the case; name a table explicitly with `db.sqlite::table`. Record these decisions in result.json `data_quality`/`exceptions`.
 
 
 1. **Read everything first.** `ls -R /input`; `cat /input/case.json` and the task file; then the data dictionary, the per-metric unit/QC rules and the cleaning workorder in full (`head -c 8000` per file if long). Note: `case_id`; every `output_contract` key; each workorder step (number them W1, W2, ...); the true primary key; each field's type, unit, allowed range, missing codes, LOD/LOQ, rounding/significant digits; what must NOT be done (e.g. no imputation, no population statistics).

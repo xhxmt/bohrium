@@ -16,3 +16,6 @@ Size roles are decided per figure: largest size -> title (if the style has one),
 
 ## stylegain
 `python3 $S stylegain <unified.svg ...> --orig <original.svg ...> --config series/series_config.json --out /app/output/style_gain.json` - identical style metrics on originals and unified figures (font families, off-palette colours, off-ladder font sizes, off-style stroke widths, text count, assets placed); writes `style_gain.json/.md` with per-figure before/after and a summary (`deviations_before/after`).
+
+## prompts
+`python3 $S prompts --config series/series_config.json --objects tube,incubator --out /app/output/image_prompts.json` - style-locked prompts (palette hex, stroke width, flat icon, no text) for an image-generation model, plus the post-generation checks and the fallback rule. See `references/image-model-protocol.md`.

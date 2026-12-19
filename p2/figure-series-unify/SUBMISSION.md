@@ -8,6 +8,7 @@
 ## 好作品
 - 入口 `SKILL.md`：编号工作流（每步给出确切命令与产物路径）、时间闸门、Validation 清单、Failure modes 表。
 - `scripts/svgseries.py`：本作品原创的标准库实现脚本。
+- 生图模型协议 `references/image-model-protocol.md` + `svgseries prompts`：题面要求 AI 调用生图模型。本 Skill 规定生图模型只用于“案例需要、但没有已批准素材”的新增/替换图标；提示词由已确认的系列配置自动生成（锁定调色板十六进制值、线宽、扁平矢量、无文字），生成后逐张核验尺寸、配色、无文字再放入素材映射；重设配色/字体/术语和一切科学内容始终走确定性 SVG 路径。运行环境没有生图工具时如实记录 `image_model_use.status = not_available`，绝不声称调用过。`image_prompts.json` 与系列配置一起作为可复用配置交付，新增图稿可直接沿用。
 - `references/`：命令表与规则文档；`examples/`：虚构最小示例（标注 EXAMPLE）；`tests/selftest.py`：不依赖二进制样例的自测。
 
 关键流程：1) 读 case/manifest，列出系列图、style.json、素材映射与术语表；2) `inspect` 汇总每张图的配色、字体、字号、线宽、文字、对象标识，找出不一致；3) partial result；4) 必要时补充显式颜色映射/对象别名；5) `unify` 一次改写全部图：颜色按显式映射或调色板就近吸附（CIE ΔE），字体统一，字号按每张图内的角色（标题/标签/注释）映射到样式阶梯，线宽按轮廓/连线分类，术语规范化，按素材映射把对象替换为批准素材（按原包围盒等比缩放居中）；6) `check`：调色板合规、单一字体、字号阶梯、线宽集合、素材使用、原始文字与数值全部保留；7) `render` 预览 PNG；8) result.json + 可复用 series_config.json。

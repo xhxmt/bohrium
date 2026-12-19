@@ -27,3 +27,7 @@ Notes
 
 ## fitgain (template adaptation: fair before/after comparison)
 `python3 $P fitgain <start.pptx> /app/output/presentation.pptx --template <target.pptx> --min-font 14 --out /app/output/fit_gain.json` runs the identical `check --template` on the starting deck and on the adapted deck and writes `fit_gain.json/.md`: deck checks before/after, theme rule map (template fonts/colours/size -> before -> after), per-slide rule map (layout before/after, issues before/after), `summary.fit_rate` and `fit_rate_gain_pp`. Machine-generated evidence: copy it into result.json with `--set-json fit_gain=...`, never retype it.
+
+Baseline without a starting deck: `blank-template --out /app/work/default_tpl.pptx`, then `build --template /app/work/default_tpl.pptx --plan plan.json --out /app/work/baseline.pptx --map-unknown-layouts` (layout names missing in the default template are mapped by slide content and logged), then `fitgain /app/work/baseline.pptx /app/output/presentation.pptx --template <target>`.
+
+`check` also flags residual template/prompt text on slides ("Click to add ...", "单击此处...", lorem ipsum, TODO, TBD, [insert ...], xxx).

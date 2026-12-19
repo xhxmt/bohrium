@@ -145,6 +145,66 @@ def parse_src(src):
     return src, None
 
 
+UCI_CATALOGUE = {
+    ("iris", 5): ["sepal_length_cm", "sepal_width_cm", "petal_length_cm", "petal_width_cm", "class"],
+    ("bezdekiris", 5): ["sepal_length_cm", "sepal_width_cm", "petal_length_cm", "petal_width_cm", "class"],
+    ("wine", 14): ["class", "alcohol", "malic_acid", "ash", "alcalinity_of_ash", "magnesium", "total_phenols", "flavanoids",
+                   "nonflavanoid_phenols", "proanthocyanins", "color_intensity", "hue", "od280_od315", "proline"],
+    ("concrete_data", 9): ["cement_kg_m3", "blast_furnace_slag_kg_m3", "fly_ash_kg_m3", "water_kg_m3", "superplasticizer_kg_m3",
+                           "coarse_aggregate_kg_m3", "fine_aggregate_kg_m3", "age_day", "compressive_strength_mpa"],
+}
+
+
+def _uci_names(path, ncol):
+    stem = re.sub(r"[^a-z_]", "", os.path.splitext(os.path.basename(path))[0].lower())
+    return list(UCI_CATALOGUE.get((stem, ncol)) or []) or None
+
+
+def _merge_split_header(header, rows):
+    """Unquoted header cells like 'strength(MPa, megapascals)' split into two fields. Merge while parentheses are open,
+    only if that makes the header width equal the dominant data-row width."""
+    widths = {}
+    for r in rows[:200]:
+        widths[len(r)] = widths.get(len(r), 0) + 1
+    if not widths:
+        return None
+    w = max(widths, key=widths.get)
+    if len(header) <= w:
+        return None
+    out, buf = [], None
+    for c in header:
+        buf = c if buf is None else buf + "," + c
+        if buf.count("(") <= buf.count(")") and buf.count("[") <= buf.count("]"):
+            out.append(buf)
+            buf = None
+    if buf is not None:
+        out.append(buf)
+    return out if len(out) == w else None
+
+
+AUX_TABLE_RE = re.compile(r"(?i)^(notes?|readme|meta(data)?|info|about|log|changelog|dictionary|data_dictionary|codebook|schema|sqlite_.*|provenance|source)$")
+
+
+def pick_sqlite_table(con, meta=None):
+    """Default table when none is named: skip auxiliary tables (notes/readme/metadata/...), then most rows, then most columns."""
+    names = [r[0] for r in con.execute("select name from sqlite_master where type in ('table','view') and name not like 'sqlite_%' order by name")]
+    cands = []
+    for n in names:
+        try:
+            nrow = con.execute('select count(*) from "%s"' % n.replace('"', '""')).fetchone()[0]
+            ncol = len(con.execute('select * from "%s" limit 0' % n.replace('"', '""')).description)
+        except sqlite3.Error:
+            continue
+        cands.append({"table": n, "rows": nrow, "cols": ncol, "auxiliary": bool(AUX_TABLE_RE.match(n))})
+    if not cands:
+        raise ValueError("SQLite file has no tables")
+    best = sorted(cands, key=lambda c: (c["auxiliary"], -c["rows"], -c["cols"], c["table"]))[0]
+    if meta is not None:
+        meta["table_choice"] = {"chosen": best["table"], "rule": "no table named: skipped auxiliary tables, then most rows/columns; name one with db.sqlite::table to override",
+                                "candidates": cands}
+    return best["table"]
+
+
 def read_table(src, sheet=None):
     """Return dict(columns, rows(list of list of str), meta). Values stay raw strings."""
     path, sub = parse_src(src)
@@ -154,7 +214,7 @@ def read_table(src, sheet=None):
         con = sqlite3.connect("file:%s?mode=ro" % os.path.abspath(path), uri=True)
         q = sub
         if q is None:
-            q = con.execute("select name from sqlite_master where type in ('table','view') order by name").fetchone()[0]
+            q = pick_sqlite_table(con, meta)
         if not re.match(r"(?is)^\s*(select|with)\b", q):
             meta["table"] = q
             q = 'SELECT * FROM "%s"' % q.replace('"', '""')
@@ -196,12 +256,21 @@ def read_table(src, sheet=None):
     skipped = []
     while rdr and (rdr[0][0].startswith("#") and len(rdr[0]) <= 1):
         skipped.append(delim.join(rdr.pop(0)))
+    if len(rdr) > 2:
+        merged = _merge_split_header(rdr[0], rdr[1:])
+        if merged is not None:
+            meta["header_repaired"] = "header had %d fields but data rows have %d: merged fields split inside parentheses (unquoted commas)" % (len(rdr[0]), len(merged))
+            rdr[0] = merged
     cols = [c.strip() for c in rdr[0]] if rdr else []
-    headerless = bool(cols) and all(classify_raw(c)[0] in ("number", "missing") for c in cols)
+    n_num = sum(1 for c in cols if classify_raw(c)[0] == "number")
+    headerless = bool(cols) and (all(classify_raw(c)[0] in ("number", "missing") for c in cols) or n_num * 2 >= len(cols))
     if headerless:
-        cols = ["col_%d" % (i + 1) for i in range(len(rdr[0]))]
+        named = _uci_names(path, len(rdr[0]))
+        cols = named or ["col_%d" % (i + 1) for i in range(len(rdr[0]))]
         rdr = [cols] + rdr
-        meta["headerless"] = "first row is numeric: no header row; columns named col_1..col_n (map names from the data dictionary)"
+        meta["headerless"] = ("first row is data (numeric cells), so it is kept as a data row; " +
+                              ("columns named from the UCI catalogue for %s (verify against the case dictionary/.names file)" % os.path.basename(path)
+                               if named else "columns named col_1..col_n (map names from the data dictionary/.names file)"))
     rows = []
     ragged = 0
     for r in rdr[1:]:

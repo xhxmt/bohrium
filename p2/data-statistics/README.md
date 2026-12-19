@@ -49,3 +49,10 @@ python3 $K result --case /input/case.json --base draft.json --out /app/output/re
 ## 1.1.0 changes
 - `dakit gain`: in-run fair comparison (naive reading of the same raw input vs the checked table), written to `gain_report.json/.md` and inlined in result.json.
 - Reports follow the case language (Chinese case -> Chinese report).
+
+## 1.2.0 changes
+- Headerless files detected when the first row is mostly numeric (row kept); UCI iris/wine/concrete columns named from the UCI catalogue.
+- Unquoted header cells split by commas inside parentheses are merged back.
+- SQLite without a named table: auxiliary tables (notes/readme/metadata...) skipped, then most rows; choice recorded.
+- `plot --group-bins N` / `--group-cuts a,b`: ordered groups from a continuous variable (binned table saved and reused by chartcheck and the redraw script).
+- `plot --kind line` with replicated x: mean ± error per x over faint raw points; n<3 warnings.

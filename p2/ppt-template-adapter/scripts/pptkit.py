@@ -667,7 +667,21 @@ class Builder:
 
     # --- slide creation
     def new_slide(self, spec, idx_in_deck):
-        lay = self.find_layout(spec.get("layout", "Title and Content"))
+        try:
+            lay = self.find_layout(spec.get("layout", "Title and Content"))
+        except KeyError:
+            if not getattr(self, "map_unknown_layouts", False):
+                raise
+            if spec.get("subtitle") is not None and not spec.get("body"):
+                guess = "Title Slide"
+            elif spec.get("body2"):
+                guess = "Two Content"
+            elif not spec.get("body") and (spec.get("image") or spec.get("table")):
+                guess = "Title Only"
+            else:
+                guess = "Title and Content"
+            lay = self.find_layout(guess)
+            self.log.append("layout %r not in this template -> %r (content-based fallback)" % (spec.get("layout"), lay["name"]))
         switched = None
         if (spec.get("image") or spec.get("table")) and spec.get("body") is not None and spec.get("body2") is None \
                 and not self.ph(lay, ["pic"]) and len(self.body_phs(lay)) < 2 and spec.get("auto_layout", True):
@@ -1040,6 +1054,7 @@ def cmd_build(a):
         if im and not os.path.isabs(im["path"]):
             im["path"] = os.path.join(base_dir, im["path"])
     b = Builder(a.template, a.base)
+    b.map_unknown_layouts = bool(getattr(a, "map_unknown_layouts", False))
     if a.base:
         # verify the base deck uses the template's masters (by layout names)
         tl = {l["name"] for l in template_info(Pkg(a.template))["layouts"]}
@@ -1191,6 +1206,8 @@ def text_pdf(pptx, out):
 
 
 # ----------------------------------------------------------------- check
+RESIDUAL_RE = re.compile(r"(?i)click to (add|edit)[^\n]{0,20}|单击此处[^\n]{0,10}|点击(此处)?添加[^\n]{0,10}|lorem ipsum|\bTODO\b|\bTBD\b|\[insert[^\]]*\]|\bxxx+\b|在此(处)?输入[^\n]{0,8}")
+
 def cmd_check(a):
     res = {"deck": a.pptx, "checks": [], "slides": [], "time": time.strftime("%Y-%m-%dT%H:%M:%S")}
 
@@ -1307,6 +1324,9 @@ def cmd_check(a):
             no_notes.append(i)
         srec["notes_chars"] = len(s["notes"])
         srec["title"] = next((sh["text"] for sh in s["shapes"] if sh["ph"] and sh["ph"]["type"] in ("title", "ctrTitle")), "")
+        resid = sorted({m.group(0) for sh in s["shapes"] for m in RESIDUAL_RE.finditer(sh.get("text") or "")})
+        if resid:
+            srec["issues"].append("residual template/prompt text on the slide: %s" % resid[:5])
         res["slides"].append(srec)
     add("no slide-level issues", not any(s["issues"] for s in res["slides"]), [("slide %d" % s["n"], s["issues"]) for s in res["slides"] if s["issues"]][:20])
     if a.require_notes:
@@ -2261,6 +2281,7 @@ def main():
     p = sp.add_parser("extract"); p.add_argument("pptx"); p.add_argument("--out"); p.add_argument("--media")
     p = sp.add_parser("build"); p.add_argument("--template", required=True); p.add_argument("--plan", required=True); p.add_argument("--out", required=True)
     p.add_argument("--base", help="starting deck whose slides can be kept/edited with {\"keep\": n}"); p.add_argument("--report")
+    p.add_argument("--map-unknown-layouts", action="store_true", help="baseline builds: map layout names missing in this template by slide content")
     p = sp.add_parser("render"); p.add_argument("pptx"); p.add_argument("--outdir", required=True); p.add_argument("--png", action="store_true")
     p.add_argument("--dpi", type=int, default=80); p.add_argument("--timeout", type=int, default=240); p.add_argument("--contact", action="store_true")
     p.add_argument("--no-fallback", dest="fallback", action="store_false")

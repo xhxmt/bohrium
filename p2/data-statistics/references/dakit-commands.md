@@ -30,3 +30,8 @@ Template placeholders use the JSON file's base name: `--json /app/output/results
 Exit code is 0 even for handled problems; read the `ERROR`/`error` lines and record them as exceptions.
 
 Pipeline checkpoints (multi-step runs): `python3 $K checkpoint --step clean --status done --inputs /input/x.csv --outputs /app/output/cleaned/cleaned.csv --note "180->178 rows"` appends to `/app/output/pipeline_state.json` (existence, sha256, row counts; a step declared done with missing outputs is recorded as failed).
+
+## plot: numeric grouping and replicated x
+- `--group <numeric col> --group-bins 3` (quantile bins) or `--group-cuts 200,350` turns a continuous variable into ordered groups; the binned table is written to `<prefix>_data.csv`, used by the figure, `chartcheck` and `<prefix>_plot.py`; edges and n per bin are in the spec (`group_binning`). Do not write your own binning script.
+- `--kind line` with several observations per x value plots the mean per x with error bars (`--error ci95|sd|se`) and the raw points faint underneath (never connects raw rows); per-x n/mean/err are in the spec (`aggregated_per_x`). Warnings flag x values with n < 3.
+- Headerless or header-repaired inputs are frozen to `<prefix>_data.csv` so the standalone script redraws exactly what was plotted.
