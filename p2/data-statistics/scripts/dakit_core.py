@@ -263,7 +263,10 @@ def read_table(src, sheet=None):
             rdr[0] = merged
     cols = [c.strip() for c in rdr[0]] if rdr else []
     n_num = sum(1 for c in cols if classify_raw(c)[0] == "number")
-    headerless = bool(cols) and (all(classify_raw(c)[0] in ("number", "missing") for c in cols) or n_num * 2 >= len(cols))
+    # strict rule: every header cell numeric/empty. The looser "mostly numeric" rule is used only for files the UCI
+    # catalogue knows (iris/wine/concrete with the right width): numeric headers such as years or doses stay headers.
+    headerless = bool(cols) and (all(classify_raw(c)[0] in ("number", "missing") for c in cols) or
+                                 (n_num * 2 >= len(cols) and bool(_uci_names(path, len(cols)))))
     if headerless:
         named = _uci_names(path, len(rdr[0]))
         cols = named or ["col_%d" % (i + 1) for i in range(len(rdr[0]))]
