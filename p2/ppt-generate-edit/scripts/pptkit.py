@@ -34,9 +34,16 @@ Plan JSON (see references/plan-schema.md):
 """
 import argparse, copy, json, math, os, re, shutil, struct, subprocess, sys, tempfile, time, zipfile
 from xml.etree import ElementTree as ET
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape as _xml_escape
 
-VERSION = "1.0.0"
+_BAD_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
+
+
+def escape(s, entities={}):
+    """XML-escape and drop characters XML 1.0 forbids (form feeds etc. from PDF text would corrupt the part)."""
+    return _xml_escape(_BAD_XML.sub("", s), entities)
+
+VERSION = "1.1.0"
 NS = {
     "a": "http://schemas.openxmlformats.org/drawingml/2006/main",
     "p": "http://schemas.openxmlformats.org/presentationml/2006/main",
@@ -531,10 +538,36 @@ def estimate_fit(items, box, size, indent_pt=27, line=1.2, para_space=0.25, inse
     for t, lvl in _flat(items):
         s = size * (0.9 ** lvl)
         avail = max(wpt - indent_pt * (lvl + (1 if lvl or True else 0)) * 0.6, 20)
-        n = max(1, math.ceil(text_width_pt(t, s) / avail))
+        n = wrap_lines(t, s, avail)
+        # LibreOffice line pitch measured on rendered decks: ~1.29x for CJK fonts, ~1.2x for Latin-only text
+        lf = max(line, 1.3) if re.search(r"[\u2E80-\uFFEF]", t) else line
         lines += n
-        h += n * s * line + s * para_space
+        h += n * s * lf + s * para_space
     return h, hpt, lines
+
+
+_WRAP_TOK = re.compile(r"[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF][\u3001\u3002\uFF0C\uFF1A\uFF1B\uFF09\uFF01\uFF1F\u300D\u300F\u3011]*|[^\s\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]+|\s+")
+
+
+def wrap_lines(text, size, avail):
+    """Greedy word wrap as a renderer does it: Latin words do not break, CJK characters do, closing CJK
+    punctuation stays with the preceding character. Returns the number of lines."""
+    n, cur = 1, 0.0
+    for tok in _WRAP_TOK.findall(text):
+        w = text_width_pt(tok, size) * 1.04
+        if tok.isspace():
+            cur += w if cur else 0
+            continue
+        if cur + w <= avail or cur == 0:
+            if cur == 0 and w > avail:  # a single over-long token breaks by characters
+                n += int(w // avail)
+                cur = w % avail
+            else:
+                cur += w
+        else:
+            n += 1
+            cur = w
+    return n
 
 
 def fit_size(items, box, size, min_pt):
@@ -667,7 +700,21 @@ class Builder:
 
     # --- slide creation
     def new_slide(self, spec, idx_in_deck):
-        lay = self.find_layout(spec.get("layout", "Title and Content"))
+        try:
+            lay = self.find_layout(spec.get("layout", "Title and Content"))
+        except KeyError:
+            if not getattr(self, "map_unknown_layouts", False):
+                raise
+            if spec.get("subtitle") is not None and not spec.get("body"):
+                guess = "Title Slide"
+            elif spec.get("body2"):
+                guess = "Two Content"
+            elif not spec.get("body") and (spec.get("image") or spec.get("table")):
+                guess = "Title Only"
+            else:
+                guess = "Title and Content"
+            lay = self.find_layout(guess)
+            self.log.append("layout %r not in this template -> %r (content-based fallback)" % (spec.get("layout"), lay["name"]))
         switched = None
         if (spec.get("image") or spec.get("table")) and spec.get("body") is not None and spec.get("body2") is None \
                 and not self.ph(lay, ["pic"]) and len(self.body_phs(lay)) < 2 and spec.get("auto_layout", True):
@@ -755,7 +802,11 @@ class Builder:
             im = spec["image"]
             data = open(im["path"], "rb").read()
             wh = _img_size(data)
-            cap_h = int(0.35 * EMU_IN) if im.get("caption") else 0
+            cap_h = 0
+            if im.get("caption"):  # caption box sized to its wrapped line count (a fixed one-line box overflows)
+                cpt = float(im.get("caption_pt", max(min_pt - 2, 10)))
+                nl = min(wrap_lines(im["caption"], cpt, visual_box[2] / EMU_PT - 14.4), 3)
+                cap_h = int((nl * cpt * 1.3 + 8) * EMU_PT)
             bx = [visual_box[0], visual_box[1], visual_box[2], visual_box[3] - cap_h]
             if wh:
                 sc = min(bx[2] / wh[0], bx[3] / wh[1])
@@ -767,6 +818,18 @@ class Builder:
             rid, mname = self.add_media(part, rels, data, os.path.splitext(im["path"])[1])
             shapes.append(self.pic_xml(sid, rid, [x, y, w, h], "Picture %d" % sid, im.get("alt") or im.get("caption") or os.path.basename(im["path"])))
             rec["picture"] = {"file": im["path"], "media": mname, "px": wh, "box_emu": [x, y, w, h], "aspect_preserved": bool(wh)}
+            area = (w * h) / float(self.cx * self.cy)
+            cj = os.path.splitext(im["path"])[0] + "_crop.json"
+            mag = None
+            if wh and os.path.exists(cj):  # paper crop: displayed size / printed size in the paper
+                try:
+                    mag = (w / EMU_PT) / (wh[0] / float(json.load(open(cj)).get("dpi", 200)) * 72)
+                    rec["picture"]["magnification_vs_paper"] = round(mag, 2)
+                except Exception:
+                    mag = None
+            if area < 0.08 or (mag is not None and mag < 0.9):
+                rec["warnings"].append("figure shown small (%.0f%% of the slide%s): its labels will be hard to read - use a full-width layout (title only), "
+                                       "crop the panel you discuss, or show the values as a table" % (100 * area, ", %.1fx its printed size" % mag if mag else ""))
             sid += 1
             if im.get("caption"):
                 shapes.append(self.textbox_xml(sid, "Caption %d" % sid, [visual_box[0], y + h + 45720, visual_box[2], cap_h - 45720], im["caption"], float(im.get("caption_pt", max(min_pt - 2, 10))), "ctr", True))
@@ -874,7 +937,7 @@ class Builder:
             n = 0
             for t in S.iter(A + "t"):
                 if t.text and old in t.text:
-                    t.text = t.text.replace(old, new)
+                    t.text = t.text.replace(old, _BAD_XML.sub("", new))
                     n += 1
             rec["edits"].append({"replace": old, "with": new, "runs_changed": n})
             if n == 0:
@@ -1040,6 +1103,7 @@ def cmd_build(a):
         if im and not os.path.isabs(im["path"]):
             im["path"] = os.path.join(base_dir, im["path"])
     b = Builder(a.template, a.base)
+    b.map_unknown_layouts = bool(getattr(a, "map_unknown_layouts", False))
     if a.base:
         # verify the base deck uses the template's masters (by layout names)
         tl = {l["name"] for l in template_info(Pkg(a.template))["layouts"]}
@@ -1191,6 +1255,8 @@ def text_pdf(pptx, out):
 
 
 # ----------------------------------------------------------------- check
+RESIDUAL_RE = re.compile(r"(?i)click to (add|edit)[^\n]{0,20}|单击此处[^\n]{0,10}|点击(此处)?添加[^\n]{0,10}|lorem ipsum|\bTODO\b|\bTBD\b|\[insert[^\]]*\]|\bxxx+\b|在此(处)?输入[^\n]{0,8}")
+
 def cmd_check(a):
     res = {"deck": a.pptx, "checks": [], "slides": [], "time": time.strftime("%Y-%m-%dT%H:%M:%S")}
 
@@ -1250,10 +1316,10 @@ def cmd_check(a):
         import hashlib
         tp = Pkg(a.template)
         ident = []
-        for n in sorted(x for x in tp.parts if re.match(r"ppt/(slideMasters/slideMaster|slideLayouts/slideLayout|theme/theme)\d+\.xml$", x)):
-            h1 = hashlib.sha256(tp.parts[n]).hexdigest()
-            h2 = hashlib.sha256(pkg.parts[n]).hexdigest() if n in pkg.parts else None
-            ident.append({"part": n, "template_sha256": h1[:16], "deck_sha256": (h2 or "")[:16], "identical": h1 == h2})
+        for pn in sorted(x for x in tp.parts if re.match(r"ppt/(slideMasters/slideMaster|slideLayouts/slideLayout|theme/theme)\d+\.xml$", x)):
+            h1 = hashlib.sha256(tp.parts[pn]).hexdigest()
+            h2 = hashlib.sha256(pkg.parts[pn]).hexdigest() if pn in pkg.parts else None
+            ident.append({"part": pn, "template_sha256": h1[:16], "deck_sha256": (h2 or "")[:16], "identical": h1 == h2})
         res["template_part_identity"] = ident
         add("master/layout/theme parts byte-identical to the template", all(x["identical"] for x in ident), [x["part"] for x in ident if not x["identical"]])
     min_font = float(a.min_font)
@@ -1307,6 +1373,9 @@ def cmd_check(a):
             no_notes.append(i)
         srec["notes_chars"] = len(s["notes"])
         srec["title"] = next((sh["text"] for sh in s["shapes"] if sh["ph"] and sh["ph"]["type"] in ("title", "ctrTitle")), "")
+        resid = sorted({m.group(0) for sh in s["shapes"] for m in RESIDUAL_RE.finditer(sh.get("text") or "")})
+        if resid:
+            srec["issues"].append("residual template/prompt text on the slide: %s" % resid[:5])
         res["slides"].append(srec)
     add("no slide-level issues", not any(s["issues"] for s in res["slides"]), [("slide %d" % s["n"], s["issues"]) for s in res["slides"] if s["issues"]][:20])
     if a.require_notes:
@@ -1329,6 +1398,16 @@ def cmd_check(a):
                     if t and t not in re.sub(r"\s+", "", txt):
                         missing.append(s["n"])
                 add("each slide title found in PDF text (font/glyph sanity)", not missing, missing)
+            try:
+                ro = render_overflow(pkg, info, a.pdf)
+            except Exception as e:
+                ro = None
+                add("rendered text inside its frames (PDF line boxes)", False, "check could not run: %s" % e, level="warning")
+            if ro is not None:
+                res["render_overflow"] = {str(k): v for k, v in ro.items()}
+                for s in res["slides"]:
+                    s["render_overflow"] = ro.get(s["n"], [])
+                add("rendered text inside its frames (PDF line boxes)", not ro, [("slide %d" % k, v) for k, v in sorted(ro.items())][:20])
             fonts = pdf_fonts(a.pdf)
             if fonts is not None:
                 res["pdf_fonts"] = fonts
@@ -1364,6 +1443,79 @@ def pdf_text(pdf):
         return "\n".join(p.extract_text() or "" for p in pypdf.PdfReader(pdf).pages)
     except Exception:
         return None
+
+
+def _pdf_page_lines(pdf):
+    """All text lines of a PDF with boxes (pt), one list per page: [(W, H, [(x0, y0, x1, y1, text)])]."""
+    if not shutil.which("pdftotext"):
+        return None
+    r = subprocess.run(["pdftotext", "-bbox-layout", pdf, "-"], capture_output=True, text=True, timeout=180)
+    pages = []
+    for pm in re.finditer(r'<page width="([\d.]+)" height="([\d.]+)">(.*?)</page>', r.stdout, re.S):
+        lines = []
+        for x0, y0, x1, y1, body in re.findall(r'<line xMin="([\d.-]+)" yMin="([\d.-]+)" xMax="([\d.-]+)" yMax="([\d.-]+)">(.*?)</line>', pm.group(3), re.S):
+            words = re.findall(r"<word[^>]*>(.*?)</word>", body, re.S)
+            txt = "".join(words).replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"')
+            lines.append((float(x0), float(y0), float(x1), float(y1), txt))
+        pages.append((float(pm.group(1)), float(pm.group(2)), lines))
+    return pages
+
+
+def _norm_txt(t):
+    return re.sub(r"[\s\u00a0\u200b]+", "", t or "")
+
+
+def render_overflow(pkg, info, pdf):
+    """Rendered-PDF frame check: every text line of the exported PDF that belongs to a slide text shape
+    (matched by its text) must lie inside that shape's frame. Catches overflow the size estimate misses
+    (font substitution, CJK line height, word wrap, table rows growing). Returns {slide_n: [issue, ...]}."""
+    pages = _pdf_page_lines(pdf)
+    if pages is None:
+        return None
+    pi = pres_info(pkg)
+    lay_by_part = {l["part"]: l for l in info["layouts"]}
+    out = {}
+    for s, (W, H, lines) in zip(info["slides"], pages):
+        k = W / (pi["cx"] / EMU_PT)
+        lay = lay_by_part.get(s["layout_part"]) or {"placeholders": []}
+        S = pkg.xml(s["part"])
+        frames = []
+        for sp in S.iter():
+            if sp.tag not in (P + "sp", P + "graphicFrame"):
+                continue
+            t = " ".join(x["text"] for x in _text_of(sp) if x["text"])
+            if not _norm_txt(t):
+                continue
+            box = _xfrm(sp)
+            ph = _ph(sp)
+            if box is None and ph:
+                lp = next((p for p in lay["placeholders"] if (ph["type"] in ("title", "ctrTitle") and p["type"] in ("title", "ctrTitle")) or (p["idx"] == ph["idx"] and ph["idx"] != "0")), None)
+                box = lp and lp.get("box")
+            if not box:
+                continue
+            nm = sp.find(".//" + P + "cNvPr")
+            frames.append({"name": (nm.get("name") if nm is not None else "") or (ph or {}).get("type", "shape"), "text": _norm_txt(t),
+                           "box": [box[0] / EMU_PT * k, box[1] / EMU_PT * k, (box[0] + box[2]) / EMU_PT * k, (box[1] + box[3]) / EMU_PT * k]})
+        issues = []
+        for x0, y0, x1, y1, txt in lines:
+            nt = _norm_txt(txt)
+            if len(nt) < 2:
+                continue
+            cands = [f for f in frames if nt in f["text"]]
+            if not cands:
+                continue
+            lh = max(y1 - y0, 4)
+            tol = 0.3 * lh + 2
+            inside = any(y0 >= f["box"][1] - tol and y1 <= f["box"][3] + tol and x0 >= f["box"][0] - 6 and x1 <= f["box"][2] + 6 for f in cands)
+            if not inside:
+                f = cands[0]
+                where = "below its frame" if y1 > f["box"][3] + tol else "outside its frame"
+                if y1 > H + 1 or x1 > W + 1:
+                    where = "beyond the slide edge"
+                issues.append("rendered text overflow: %s line %r lies %s (line bottom %.0fpt, frame bottom %.0fpt)" % (f["name"], txt[:40], where, y1, f["box"][3]))
+        if issues:
+            out[s["n"]] = issues[:4] + (["... %d more overflowing lines" % (len(issues) - 4)] if len(issues) > 4 else [])
+    return out
 
 
 def pdf_fonts(pdf):
@@ -1465,13 +1617,25 @@ def _bbox_lines(pdf, page):
     m = re.search(r'<page width="([\d.]+)" height="([\d.]+)"', t)
     W, H = float(m.group(1)), float(m.group(2))
     lines = []
-    for blk in re.findall(r"<block[^>]*>(.*?)</block>", t, re.S):
+    for bi, blk in enumerate(re.findall(r"<block[^>]*>(.*?)</block>", t, re.S)):
         bl = re.findall(r'<line xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">(.*?)</line>', blk, re.S)
-        for x0, y0, x1, y1, body in bl:
-            words = re.findall(r"<word[^>]*>(.*?)</word>", body, re.S)
+        for li, (x0, y0, x1, y1, body) in enumerate(bl):
+            wb = re.findall(r'<word xMin="([\d.]+)" yMin="[\d.]+" xMax="([\d.]+)"[^>]*>(.*?)</word>', body, re.S)
+            words = [w[2] for w in wb] or re.findall(r"<word[^>]*>(.*?)</word>", body, re.S)
             txt = " ".join(words).replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"')
-            lines.append({"x0": float(x0), "y0": float(y0), "x1": float(x1), "y1": float(y1), "text": txt, "block_lines": len(bl)})
+            gaps = [float(wb[i + 1][0]) - float(wb[i][1]) for i in range(len(wb) - 1)]
+            lh = max(float(y1) - float(y0), 1.0)
+            lines.append({"x0": float(x0), "y0": float(y0), "x1": float(x1), "y1": float(y1), "text": txt, "block_lines": len(bl), "blk": bi, "li": li,
+                          "gap": (max(gaps) / lh) if gaps else 0.0})
     return W, H, lines
+
+
+_TABLE_SIDE = {}  # pdf -> votes for where table bodies sit relative to their captions
+
+
+def _in_paragraph(l):
+    """A 'Table 6. In this table ...' line inside a running paragraph is a text reference, not a caption."""
+    return l.get("li", 0) > 0 and l.get("block_lines", 1) > 8
 
 
 def figure_box(pdf, page, label):
@@ -1480,7 +1644,8 @@ def figure_box(pdf, page, label):
     num = re.search(r"\d+", label).group(0)
     is_table = label.lower().startswith(("table", "表"))
     cap = None
-    cands = [l for l in lines if re.match(r"^\s*(Fig(?:ure)?\.?|Table|Tab\.|图|表)\s*%s\b" % num, l["text"]) and (l["text"].lower().startswith("tab") == is_table or l["text"][:1] in "图表")]
+    cands = [l for l in lines if re.match(r"(?i)^\s*(Fig(?:ure)?\.?|Table|Tab\.|图|表)\s*%s\b" % num, l["text"]) and (l["text"].lower().startswith("tab") == is_table or l["text"][:1] in "图表")]
+    cands = [l for l in cands if not _in_paragraph(l)] or cands
     strong = [l for l in cands if re.match(r"^\s*\S+\s*%s\s*[.:|：。]" % num, l["text"])]
     cap = (strong or cands or [None])[0]
     if not cap:
@@ -1495,32 +1660,57 @@ def figure_box(pdf, page, label):
     else:
         cx0, cx1 = 0.5 * W, 0.96 * W
     colw = cx1 - cx0
+    text_w = widths[len(widths) // 2] if widths else colw  # median width of long lines = a body text line (column)
     def numeric_frac(l):
         toks = l["text"].split()
         return sum(1 for t in toks if re.search(r"\d", t)) / max(len(toks), 1)
 
+    other_cap = re.compile(r"(?i)^\s*(Fig(?:ure)?\.?|Table|Tab\.|图|表)\s*S?\d+\s*[.:|：。]")
+
     def para_like(l):
-        return (l["x1"] - l["x0"]) > 0.7 * colw and l["block_lines"] >= 3 and len(l["text"]) > 40 and numeric_frac(l) < 0.3
-    inside = [l for l in lines if l["x1"] > cx0 and l["x0"] < cx1 and l is not cap]
+        if other_cap.match(l["text"]):
+            return True  # never run into the neighbouring figure/table and its caption
+        if l["y1"] < 0.075 * H and len(l["text"]) > 12:
+            return True  # running page header (journal name, date, page number)
+        if not full and len(l["text"]) > 12 and (l["x0"] < cx0 - 0.03 * W or l["x1"] > cx1 + 0.03 * W):
+            return True  # a line spanning both columns (title/author block, full-width float) bounds a column figure
+        # body text: about as wide as a typical text line of this page (a column on two-column pages)
+        wide = (l["x1"] - l["x0"]) > 0.7 * colw or ((l["x1"] - l["x0"]) > 0.7 * text_w and l.get("gap", 0) < 1.6)  # even word spacing = prose, not a table row
+        return wide and l["block_lines"] >= 3 and len(l["text"]) > 40 and numeric_frac(l) < 0.3
+    inside = [l for l in lines if l["x1"] > cx0 and l["x0"] < cx1 and l is not cap and l["blk"] != cap["blk"]]
     if is_table:
         # caption may sit above (most journals) or below (CVPR/IEEE) the table: pick the side with numeric rows next to it
-        def side_score(cands):
+        def side_score(cands, below=False):
             n = 0
-            for l in cands[:8]:
-                if para_like(l):
-                    break
-                n += numeric_frac(l) >= 0.3
+            for k, l in enumerate(cands):
+                if below and re.match(r"(?i)^\s*(Fig(?:ure)?\.?|图)\s*S?\d+", l["text"]):
+                    return -1  # content between this caption and a figure caption below belongs to that figure
+                if para_like(l) or ((l["x1"] - l["x0"]) > 0.7 * min(colw, text_w) and len(l["text"]) > 40 and numeric_frac(l) < 0.3 and l.get("gap", 0) < 1.6):
+                    break  # running text (even a 2-line paragraph tail) ends the table side
+                if k < 8:
+                    n += numeric_frac(l) >= 0.3
             return n
         above = sorted([l for l in inside if l["y1"] <= cap["y0"] + 1], key=lambda l: -l["y1"])
         below = sorted([l for l in inside if l["y0"] >= cap["y1"] - 1], key=lambda l: l["y0"])
-        if side_score(above) > side_score(below):
+        sa, sb = side_score(above), side_score(below, below=True)
+        cap_bot = max([cap["y1"]] + [l["y1"] for l in lines if l["blk"] == cap["blk"]])
+        gap_a = cap["y0"] - above[0]["y1"] if above else 1e9
+        gap_b = below[0]["y0"] - cap_bot if below else 1e9
+        votes = _TABLE_SIDE.setdefault(os.path.abspath(pdf), {"above": 0, "below": 0})
+        if (sa > 0) != (sb > 0):
+            votes["above" if sa > 0 else "below"] += 1  # unambiguous table: learn this paper's caption convention
+        if sa == sb and sa > 0 and votes["above"] != votes["below"]:
+            data_above = votes["above"] > votes["below"]  # tie: follow the paper's own convention
+        else:
+            data_above = sa > sb or (sa == sb and sa > 0 and gap_a < gap_b)  # else a caption hugs its own table
+        if data_above:
             is_table = False  # crop above, like a figure
     if not is_table:
         above = sorted([l for l in inside if l["y1"] <= cap["y0"] + 1], key=lambda l: -l["y1"])
         top = 0.04 * H
         for l in above:
             if para_like(l):
-                top = l["y1"] + 2
+                top = max([l["y1"]] + [m["y1"] for m in lines if m["blk"] == l["blk"] and m["y1"] < cap["y0"]]) + 2
                 break
         box = [cx0, top, cx1, cap["y0"] - 1]
     else:
@@ -1528,7 +1718,7 @@ def figure_box(pdf, page, label):
         bot = 0.96 * H
         for l in below:
             if para_like(l):
-                bot = l["y0"] - 2
+                bot = min([l["y0"]] + [m["y0"] for m in lines if m["blk"] == l["blk"] and m["y0"] > cap["y1"]]) - 2
                 break
         box = [cx0, cap["y0"] - 1, cx1, bot]
     return {"page": page, "box_frac": [box[0] / W, box[1] / H, box[2] / W, box[3] / H], "caption": cap["text"], "full_width": full}
@@ -1587,8 +1777,8 @@ def cmd_figcrop_all(a):
         except Exception:
             continue
         for l in lines:
-            m = re.match(r"^\s*(Fig(?:ure)?\.?|Table|Tab\.|图|表)\s*(S?\d+)\s*[.:|：。]", l["text"])
-            if m:
+            m = re.match(r"(?i)^\s*(Fig(?:ure)?\.?|Table|Tab\.|图|表)\s*(S?\d+)\s*[.:|：。]", l["text"])
+            if m and not _in_paragraph(l):
                 kind = "Table" if m.group(1).lower().startswith("tab") or m.group(1) == "表" else "Figure"
                 key = (kind, m.group(2))
                 if key in seen:
@@ -1615,11 +1805,17 @@ def cmd_figcrop_all(a):
         ok = im.width >= 150 and im.height >= 60 and ink > 0.01 and frac_h > 0.04
         c.update(file=fn, px=list(im.size), box_frac=meta["box_frac"], method=meta.get("method"), ink_fraction=round(ink, 3),
                  sanity="ok" if ok else "suspect (tiny/empty crop: use figcrop --box or skip this figure)")
+        asp = im.height / float(max(im.width, 1))
+        c["aspect_h_over_w"] = round(asp, 2)
+        if asp > 1.3:
+            c["placement"] = "tall: only readable in a full-height slot (title-only layout) - or crop the panel you discuss"
+        elif asp < 0.3:
+            c["placement"] = "very wide: full-width slot (title-only layout), not a half column"
         out.append(c)
     json.dump({"pdf": a.pdf, "figures": out}, open(os.path.join(a.outdir, "figures_index.json"), "w"), ensure_ascii=False, indent=1)
     print("figcrop --all: %d captions -> %s/figures_index.json" % (len(out), a.outdir))
     for c in out:
-        print("  p%-2d %-10s %-9s %s | %s" % (c["page"], c["label"], c.get("sanity", c.get("error", ""))[:9], os.path.basename(c.get("file", "-")), c["caption"][:80]))
+        print("  p%-2d %-10s %-9s %-9s %s | %s" % (c["page"], c["label"], c.get("sanity", c.get("error", ""))[:9], (c.get("placement") or "")[:9], os.path.basename(c.get("file", "-")), c["caption"][:70]))
 
 
 def cmd_locate(a):
@@ -1880,6 +2076,8 @@ def cmd_retemplate(a):
             kind = "content"
         layout = by_kind.get(kind) or by_kind.get("content") or tgt["layouts"][0]["name"]
         spec = {"layout": layout, "title": title or "", "notes": summ["notes"] or None, "sources": ["starting deck slide %d" % i], "origin_slide": i}
+        if kind == "title" and i == 1:
+            spec["footer"] = False  # academic convention: no slide number/footer on the cover; override in plan if the workorder says otherwise
         if kind == "title":
             spec["subtitle"] = sub or ("\n".join(b if isinstance(b, str) else " ".join(b) for b in bodies[0]) if bodies else "")
         else:
@@ -2136,17 +2334,19 @@ def cmd_verify(a):
         on_slide = deck[i - 1]["text"] if i <= len(deck) else json.dumps({k: spec.get(k) for k in ("title", "subtitle", "body", "body2", "table")}, ensure_ascii=False)
         notes = deck[i - 1]["notes"] if i <= len(deck) else spec.get("notes", "")
         unsupported, supported = [], []
-        for where, txt in (("slide", on_slide), ("notes", re.sub(r"\d+(\.\d+)?\s*(s|sec|seconds?|min|minutes?|秒|分钟|分)\b", " ", notes or ""))):
+        for where, txt in (("slide", on_slide), ("notes", re.sub(r"\d+(\.\d+)?\s*(?:(?:s|sec|seconds?|min|minutes?)\b|秒|分钟|分)", " ", notes or ""))):
             for v in _nums(txt):
                 f = _norm_num(v)
                 if f is None or f in allow:
                     continue
-                if abs(f) < 10 and float(f).is_integer() and not v.endswith("%"):
-                    continue  # list numbers, small counts, section numbers
+                if abs(f) <= 12 and float(f).is_integer() and not v.endswith("%"):
+                    continue  # list numbers, small counts, section numbers, months
+                if any(x["value"] == v and x["where"] == where for x in supported + unsupported):
+                    continue  # one entry per value and place
                 if 1900 <= f <= 2100 and float(f).is_integer():
                     continue  # years
                 hit = src_nums.get(round(f, 6)) or src_nums.get(round(f / 100, 6)) if v.endswith("%") else src_nums.get(round(f, 6))
-                (supported if hit else unsupported).append({"value": v, "where": where, "found_in": (hit or [])[:3]})
+                (supported if hit else unsupported).append({"value": v, "where": where, "found_in": (hit or [])[:2]})
         srcs = spec.get("sources") or spec.get("source") or []
         if isinstance(srcs, str):
             srcs = [srcs]
@@ -2182,6 +2382,288 @@ def cmd_verify(a):
             print("  slide %d %s: unsupported=%s quotes_not_found=%s sources=%s" % (r["slide"], (r["title"] or "")[:40], [x["value"] for x in r["numbers_unsupported"]], r["quotes_not_found"], r["sources"]))
 
 
+def cmd_fitgain(a):
+    """Fair in-run comparison for template adaptation: the SAME compliance checks run on the starting deck (before)
+    and on the adapted deck (after) against the target template, plus a per-slide rule map
+    (template layout/theme value -> before -> after). Machine-generated: copy it, never hand-write it."""
+    import contextlib, io, tempfile, types
+    rep = {"tool": "pptkit fitgain", "template": a.template, "before": a.before, "after": a.after,
+           "comparison": "identical checks (pptkit check --template) on the starting deck and on the adapted deck; "
+                         "measures how far each deck conforms to the target template. In-run self comparison, not the platform base agent."}
+    runs = {}
+    for tag, deck in (("before", a.before), ("after", a.after)):
+        tmp = tempfile.NamedTemporaryFile(suffix=".json", delete=False).name
+        ns = types.SimpleNamespace(pptx=deck, plan=None, pdf=None, template=a.template, out=tmp, slides=None,
+                                   min_font=a.min_font, require_notes=False)
+        with contextlib.redirect_stdout(io.StringIO()):
+            cmd_check(ns)
+        runs[tag] = json.load(open(tmp, encoding="utf-8"))
+        os.unlink(tmp)
+    rows = []
+    for c in runs["after"]["checks"]:
+        b = next((x for x in runs["before"]["checks"] if x["check"] == c["check"]), None)
+        rows.append({"check": c["check"], "level": c["level"], "before": None if b is None else b["pass"], "after": c["pass"]})
+    rep["deck_checks"] = rows
+    tinfo = template_info(Pkg(a.template))
+    tl = {l["name"] for l in tinfo["layouts"]}
+    infos = {t: template_info(Pkg(d)) for t, d in (("before", a.before), ("after", a.after))}
+    rep["theme_rule_map"] = {
+        "theme_fonts": {"template": tinfo["masters"][0]["fonts"], "before": infos["before"]["masters"][0]["fonts"], "after": infos["after"]["masters"][0]["fonts"]},
+        "theme_colors_equal_template": {"before": infos["before"]["masters"][0]["colors"] == tinfo["masters"][0]["colors"],
+                                        "after": infos["after"]["masters"][0]["colors"] == tinfo["masters"][0]["colors"]},
+        "slide_size_in": {"template": tinfo["slide_size_in"], "before": infos["before"]["slide_size_in"], "after": infos["after"]["slide_size_in"]}}
+    per = []
+    sb, sa = runs["before"]["slides"], runs["after"]["slides"]
+    for i in range(max(len(sb), len(sa))):
+        b = sb[i] if i < len(sb) else {}
+        f = sa[i] if i < len(sa) else {}
+        per.append({"slide": i + 1, "title": (f.get("title") or b.get("title") or "")[:80],
+                    "layout_before": b.get("layout"), "layout_after": f.get("layout"),
+                    "layout_from_template_after": f.get("layout") in tl if f else None,
+                    "issues_before": len(b.get("issues", [])), "issues_after": len(f.get("issues", [])),
+                    "explicit_geometry_before": b.get("explicit_geometry_placeholders"), "explicit_geometry_after": f.get("explicit_geometry_placeholders"),
+                    "issues_after_detail": f.get("issues", [])[:5]})
+    rep["slide_rule_map"] = per
+
+    def score(run, tag):
+        ok = sum(1 for c in run["checks"] if c["pass"])
+        sl = run["slides"]
+        tmpl = sum(1 for s in sl if s.get("layout") in tl)
+        clean = sum(1 for s in sl if not s.get("issues"))
+        return {"checks_passed": ok, "checks_total": len(run["checks"]), "slides": len(sl),
+                "slides_on_template_layouts": tmpl, "slides_without_issues": clean,
+                "fit_rate": round((ok + tmpl + clean) / max(1, len(run["checks"]) + 2 * len(sl)), 4)}
+    rep["summary"] = {"before": score(runs["before"], "before"), "after": score(runs["after"], "after")}
+    rep["summary"]["fit_rate_gain_pp"] = round(100 * (rep["summary"]["after"]["fit_rate"] - rep["summary"]["before"]["fit_rate"]), 2)
+    rep["remaining_issues_after"] = [r for r in per if r["issues_after"]]
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)) or ".", exist_ok=True)
+    json.dump(rep, open(a.out, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    md = ["# Template fit: starting deck vs adapted deck (same checks, same run)", "", rep["comparison"], "",
+          "| | before | after |", "|---|---|---|"]
+    for k in ("checks_passed", "slides_on_template_layouts", "slides_without_issues", "fit_rate"):
+        md.append("| %s | %s | %s |" % (k, rep["summary"]["before"][k], rep["summary"]["after"][k]))
+    md += ["", "| slide | layout before | layout after | issues before | issues after |", "|---|---|---|---|---|"]
+    for r in per:
+        md.append("| %d | %s | %s | %s | %s |" % (r["slide"], r["layout_before"], r["layout_after"], r["issues_before"], r["issues_after"]))
+    open(os.path.splitext(a.out)[0] + ".md", "w", encoding="utf-8").write("\n".join(md) + "\n")
+    print("fitgain: fit_rate before=%s after=%s (+%s pp); slides on template layouts %s -> %s; slide issues %d -> %d; written %s"
+          % (rep["summary"]["before"]["fit_rate"], rep["summary"]["after"]["fit_rate"], rep["summary"]["fit_rate_gain_pp"],
+             rep["summary"]["before"]["slides_on_template_layouts"], rep["summary"]["after"]["slides_on_template_layouts"],
+             sum(r["issues_before"] for r in per), sum(r["issues_after"] for r in per), a.out))
+
+
+# ----------------------------------------------------------------- deckgain (fair before/after comparison on content)
+# a source locator names where in the source a statement comes from (page / section / corpus locator);
+# a bare "Fig. 3" inside pasted text is a reference, not a locator
+LOCATOR_RX = re.compile(r"(?i)(\bpp?\.\s?\d+|\bpage\s?\d+|第\s?\d+\s?页|\bsec(?:tion)?\.?\s?\d|§\s?\d|#p\d+\.\d+|[（(]\s*(?:fig(?:ure)?\.?|table|图|表)\s?\d+[^)）]{0,20}[)）])")
+LABEL_RX = re.compile(r"(?i)\b(fig(?:ure)?|table)\.?\s?(\d+)\b|([图表])\s?(\d+)")
+_CTRL_SRC = re.compile(r"(?i)(case\.json|material\.json|task\.md|workorder|requirement|readme)")
+
+
+def _tok(t):
+    t = (t or "").lower()
+    return set(re.findall(r"[a-z0-9]+(?:\.[0-9]+)?", t)) | {t[i:i + 2] for i in range(len(t) - 1) if re.match(r"[\u2E80-\u9FFF]{2}", t[i:i + 2])}
+
+
+def _labels(t):
+    out = set()
+    for m in LABEL_RX.finditer(t or ""):
+        if m.group(1):
+            out.add(("table" if m.group(1).lower().startswith("tab") else "figure", m.group(2)))
+        else:
+            out.add(("table" if m.group(3) == "表" else "figure", m.group(4)))
+    return out
+
+
+def deck_metrics(pptx, pdf, corpus, template=None, min_font=14):
+    """Content + template + render metrics of one deck, computed identically for any deck."""
+    import contextlib, io, types
+    src = [c for c in corpus if not _CTRL_SRC.search(c["src"])]
+    src_text = " ".join(c["text"] for c in src)
+    src_norm = re.sub(r"\s+", " ", src_text)
+    src_nums = {}
+    for c in src:
+        for v in _nums(c["text"]):
+            f = _norm_num(v)
+            if f is not None:
+                src_nums.setdefault(round(f, 6), True)
+    known = _labels(src_text)
+    tmp = tempfile.NamedTemporaryFile(suffix=".json", delete=False).name
+    ns = types.SimpleNamespace(pptx=pptx, plan=None, pdf=pdf if pdf and os.path.exists(pdf) else None, template=template, out=tmp, slides=None,
+                               min_font=str(min_font), require_notes=True)
+    with contextlib.redirect_stdout(io.StringIO()):
+        cmd_check(ns)
+    chk = json.load(open(tmp, encoding="utf-8"))
+    os.unlink(tmp)
+    pkg = Pkg(pptx)
+    per = []
+    for i, sl in enumerate(pres_info(pkg)["slides"], 1):
+        sm = slide_summary(pkg, sl["part"], i)
+        title = next((sh["text"] for sh in sm["shapes"] if sh["ph"] and sh["ph"]["type"] in ("title", "ctrTitle")), "")
+        body = [sh["text"] for sh in sm["shapes"] if sh["text"] and not (sh["ph"] and sh["ph"]["type"] in ("title", "ctrTitle", "dt", "ftr", "sldNum"))]
+        btxt = " | ".join(body)
+        notes = sm["notes"] or ""
+        nums_sup, nums_uns = 0, []
+        for v in _nums(title + " " + btxt):
+            f = _norm_num(v)
+            if f is None or (abs(f) < 10 and float(f).is_integer() and not v.endswith("%")) or (1900 <= f <= 2100 and float(f).is_integer()):
+                continue
+            hit = src_nums.get(round(f, 6)) or (v.endswith("%") and src_nums.get(round(f / 100, 6)))
+            if hit:
+                nums_sup += 1
+            else:
+                nums_uns.append(v)
+        pasted = [p[:60] for p in re.split(r"\s\|\s|\n", btxt) if len(p) >= 60 and re.sub(r"\s+", " ", p)[:50] in src_norm]
+        tok_b, tok_n = _tok(title + " " + btxt), _tok(notes)
+        overlap = len(tok_n & tok_b) / max(1, len(tok_n)) if tok_n else None
+        labels = _labels(title + " " + btxt + " " + notes)
+        S = pkg.xml(sl["part"])
+        sizes = [int(r.get("sz")) / 100 for sp in S.iter(P + "sp") if _ph(sp) and _ph(sp)["type"] not in ("dt", "ftr", "sldNum")
+                 for r in sp.iter(A + "rPr") if r.get("sz")]  # title/body placeholders; captions and tables are small by design
+        per.append({"slide": i, "title": title[:80], "body_chars": len(btxt), "bullets": btxt.count(" | ") + (1 if btxt else 0),
+                    "has_visual": any(sh["kind"] in ("pic", "table") for sh in sm["shapes"]),
+                    "has_locator": bool(LOCATOR_RX.search(title + " " + btxt + " " + notes)),
+                    "notes_chars": len(notes.strip()), "notes_repeat_slide": overlap is not None and overlap >= 0.6 and len(tok_n) >= 4,
+                    "numbers_supported": nums_sup, "numbers_unsupported": nums_uns,
+                    "dangling_refs": sorted("%s %s" % l for l in labels if known and l not in known),
+                    "pasted_paragraphs": len(pasted), "min_font_pt": min(sizes) if sizes else None})
+    n = len(per)
+    content = per[1:] if n > 1 else per
+    ro = chk.get("render_overflow") or {}
+    m = {"slides": n,
+         "template_checks_failed": [c["check"] for c in chk["checks"] if not c["pass"] and c["level"] == "error"],
+         "slides_with_layout_issues": sum(1 for s in chk.get("slides", []) if [x for x in s.get("issues", []) if "overflow" not in x]),
+         "slides_with_rendered_overflow": len(ro) if pdf else None,
+         "content_slides_with_source_locator": sum(s["has_locator"] for s in content),
+         "content_slides_with_figure_or_table": sum(s["has_visual"] for s in content),
+         "numbers_supported_by_source": sum(s["numbers_supported"] for s in per),
+         "numbers_not_in_source": sum(len(s["numbers_unsupported"]) for s in per),
+         "dangling_figure_table_refs": sum(len(s["dangling_refs"]) for s in per),
+         "slides_with_pasted_paragraphs": sum(1 for s in per if s["pasted_paragraphs"]),
+         "slides_with_notes": sum(1 for s in per if s["notes_chars"] >= 20),
+         "notes_repeating_slide_text": sum(s["notes_repeat_slide"] for s in per),
+         "slides_over_text_limit": sum(1 for s in per if s["body_chars"] > (180 if re.search(r"[\u2E80-\u9FFF]", s["title"] or "") else 320)),
+         "max_body_chars": max([s["body_chars"] for s in per] or [0]),
+         "smallest_font_pt": min([s["min_font_pt"] for s in per if s["min_font_pt"]] or [None]) if any(s["min_font_pt"] for s in per) else None}
+    return m, per, chk
+
+
+# metric -> better direction (+1 higher is better, -1 lower is better)
+GAIN_DIR = {"template_checks_failed": -1, "slides_with_layout_issues": -1, "slides_with_rendered_overflow": -1,
+            "content_slides_with_source_locator": 1, "content_slides_with_figure_or_table": 1, "numbers_supported_by_source": 0,
+            "numbers_not_in_source": -1, "dangling_figure_table_refs": -1, "slides_with_pasted_paragraphs": -1, "slides_with_notes": 1,
+            "notes_repeating_slide_text": -1, "slides_over_text_limit": -1, "max_body_chars": 0, "smallest_font_pt": 1}
+
+
+def naive_plan(corpus, n_slides, template_info_):
+    """Paragraph-order control deck: the conversion the task calls a failure (paper paragraphs pasted page by page,
+    notes repeating the page, no figures). Built by the same builder on the same template."""
+    segs = [c for c in corpus if not _CTRL_SRC.search(c["src"]) and len(c["text"]) >= 60]
+    title = next((c["text"] for c in corpus if not _CTRL_SRC.search(c["src"]) and len(c["text"]) >= 15), "Paper")[:90]
+    lays = template_info_["layouts"]
+    tl = next((l["name"] for l in lays if l.get("type") == "title"), lays[0]["name"])
+    cl = next((l["name"] for l in lays if l.get("type") == "obj"), next((l["name"] for l in lays if l.get("type") != "title"), lays[0]["name"]))
+    k = max(1, n_slides - 1)
+    per = max(1, len(segs) // k)
+    slides = [{"role": "title", "layout": tl, "title": title, "subtitle": "", "notes": title}]
+    for i in range(k):
+        chunk = segs[i * per:(i + 1) * per][:3]
+        if not chunk:
+            break
+        body = [c["text"][:220] for c in chunk]
+        slides.append({"role": "content", "layout": cl, "title": re.split(r"(?<=[.!?。！？])\s", chunk[0]["text"])[0][:60],
+                       "body": body, "notes": " ".join(body)})
+    return {"deck_title": title, "min_font_pt": 10, "footer": False, "slides": slides}
+
+
+def cmd_deckgain(a):
+    """Fair in-run comparison: identical content/template/render metrics on a 'before' deck and on the delivered deck.
+    before = the starting deck (edit/adapt) or, with --naive, a paragraph-order control deck built from the same
+    source on the same template. Machine-generated: copy it into result.json, never retype it."""
+    import contextlib, io, types
+    corpus = json.load(open(a.corpus, encoding="utf-8"))["corpus"]
+    wd = a.workdir or os.path.join(os.path.dirname(os.path.abspath(a.out)), "deckgain_work")
+    os.makedirs(wd, exist_ok=True)
+    rep = {"tool": "pptkit deckgain %s" % VERSION, "after": a.after, "corpus": a.corpus, "template": a.template}
+    if a.naive:
+        if not a.template:
+            sys.exit("deckgain --naive needs --template")
+        n = a.slides or len(pres_info(Pkg(a.after))["slides"])
+        plan = naive_plan(corpus, n, template_info(Pkg(a.template)))
+        pp = os.path.join(wd, "control_plan.json")
+        json.dump(plan, open(pp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        before = os.path.join(wd, "control_paragraph_order.pptx")
+        with contextlib.redirect_stdout(io.StringIO()):
+            cmd_build(types.SimpleNamespace(template=a.template, plan=pp, out=before, base=None, report=None, map_unknown_layouts=True))
+        rep["before"] = before
+        rep["comparison"] = ("before = paragraph-order control deck (source paragraphs pasted in reading order, notes repeating the page, no figures - "
+                             "the conversion the task names as the failure mode), built by the same builder on the same template with the same slide count; "
+                             "after = the delivered deck. Identical metrics on both. In-run control, not the platform base agent.")
+    else:
+        before = a.before
+        rep["before"] = before
+        rep["comparison"] = ("before = the starting deck given in the case; after = the delivered deck. Identical metrics (template checks, "
+                             "rendered overflow, source locators, numbers checked against the source, figure/table references, pasted paragraphs, notes) on both. "
+                             "In-run self comparison, not the platform base agent.")
+    pdfs = {}
+    for tag, deck, given in (("before", before, a.before_pdf), ("after", a.after, a.after_pdf)):
+        if given and os.path.exists(given):
+            pdfs[tag] = given
+            continue
+        od = os.path.join(wd, "render_" + tag)
+        with contextlib.redirect_stdout(io.StringIO()):
+            cmd_render(types.SimpleNamespace(pptx=deck, outdir=od, png=False, dpi=60, contact=False, timeout=240, fallback=False))
+        p = os.path.join(od, os.path.splitext(os.path.basename(deck))[0] + ".pdf")
+        pdfs[tag] = p if os.path.exists(p) else None
+    res = {}
+    for tag, deck in (("before", before), ("after", a.after)):
+        m, per, chk = deck_metrics(deck, pdfs[tag], corpus, a.template, a.min_font)
+        res[tag] = {"metrics": m, "slides": per, "pdf": pdfs[tag], "check_pass": chk.get("pass")}
+    rows, better, worse = [], 0, 0
+    for k, d in GAIN_DIR.items():
+        bv, av = res["before"]["metrics"].get(k), res["after"]["metrics"].get(k)
+        if isinstance(bv, list) or isinstance(av, list):
+            bn, an = len(bv or []), len(av or [])
+        else:
+            bn, an = bv, av
+        if d == 0:
+            verdict = "info"  # pasted text carries many correct numbers: a count, not a quality direction
+        elif bn is None or an is None:
+            verdict = "n/a"
+        elif an == bn:
+            verdict = "same"
+        elif (an - bn) * d > 0:
+            verdict, better = "better", better + 1
+        else:
+            verdict, worse = "worse", worse + 1
+        rows.append({"metric": k, "direction": "higher is better" if d > 0 else "lower is better" if d < 0 else "information", "before": bv, "after": av, "verdict": verdict})
+    rep["metrics"] = rows
+    rep["summary"] = {"metrics_better": better, "metrics_worse": worse, "metrics_same": sum(r["verdict"] == "same" for r in rows),
+                      "slides_before": res["before"]["metrics"]["slides"], "slides_after": res["after"]["metrics"]["slides"],
+                      "worse_metrics": [r["metric"] for r in rows if r["verdict"] == "worse"]}
+    rep["per_slide"] = {"before": res["before"]["slides"], "after": res["after"]["slides"]}
+    rep["renders"] = {"before": pdfs["before"], "after": pdfs["after"]}
+    if a.naive:  # deliver the control as inspectable evidence (its PDF and plan, not a second editable deck)
+        cd = os.path.join(os.path.dirname(os.path.abspath(a.out)), "deck_gain_control")
+        os.makedirs(cd, exist_ok=True)
+        for f in (pdfs["before"], os.path.join(wd, "control_plan.json")):
+            if f and os.path.exists(f):
+                shutil.copy(f, cd)
+        rep["control_evidence"] = sorted(os.path.join(cd, x) for x in os.listdir(cd))
+    json.dump(rep, open(a.out, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    md = ["# Deck gain: before vs after (same metrics, same run)", "", rep["comparison"], "",
+          "| metric | better when | before | after | verdict |", "|---|---|---|---|---|"]
+    for r in rows:
+        f = lambda v: ("%d failed: %s" % (len(v), "; ".join(map(str, v))[:70]) if v else "0 failed") if isinstance(v, list) else v
+        md.append("| %s | %s | %s | %s | %s |" % (r["metric"], r["direction"].split(" is ")[0], f(r["before"]), f(r["after"]), r["verdict"]))
+    md += ["", "Per-slide detail for both decks is in the JSON (`per_slide`)."]
+    open(os.path.splitext(a.out)[0] + ".md", "w", encoding="utf-8").write("\n".join(md) + "\n")
+    print("deckgain: %d metrics better, %d worse, %d same (before %s slides, after %s); written %s"
+          % (better, worse, rep["summary"]["metrics_same"], rep["summary"]["slides_before"], rep["summary"]["slides_after"], a.out))
+    for r in rows:
+        print("  %-38s before=%-12s after=%-12s %s" % (r["metric"], str(r["before"])[:12], str(r["after"])[:12], r["verdict"]))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd")
@@ -2189,6 +2671,7 @@ def main():
     p = sp.add_parser("extract"); p.add_argument("pptx"); p.add_argument("--out"); p.add_argument("--media")
     p = sp.add_parser("build"); p.add_argument("--template", required=True); p.add_argument("--plan", required=True); p.add_argument("--out", required=True)
     p.add_argument("--base", help="starting deck whose slides can be kept/edited with {\"keep\": n}"); p.add_argument("--report")
+    p.add_argument("--map-unknown-layouts", action="store_true", help="baseline builds: map layout names missing in this template by slide content")
     p = sp.add_parser("render"); p.add_argument("pptx"); p.add_argument("--outdir", required=True); p.add_argument("--png", action="store_true")
     p.add_argument("--dpi", type=int, default=80); p.add_argument("--timeout", type=int, default=240); p.add_argument("--contact", action="store_true")
     p.add_argument("--no-fallback", dest="fallback", action="store_false")
@@ -2211,6 +2694,10 @@ def main():
     p = sp.add_parser("blank-template"); p.add_argument("--out", required=True); p.add_argument("--title-font", default="Arial"); p.add_argument("--body-font", default="Arial")
     p.add_argument("--ea-font", default="Noto Sans CJK SC"); p.add_argument("--accent", default="1F4E79")
     p = sp.add_parser("diff"); p.add_argument("before"); p.add_argument("after"); p.add_argument("--build-report"); p.add_argument("--out")
+    p = sp.add_parser("fitgain"); p.add_argument("before"); p.add_argument("after"); p.add_argument("--template", required=True); p.add_argument("--min-font", default="12"); p.add_argument("--out", required=True)
+    p = sp.add_parser("deckgain"); p.add_argument("--after", required=True); p.add_argument("--before"); p.add_argument("--naive", action="store_true")
+    p.add_argument("--corpus", required=True); p.add_argument("--template"); p.add_argument("--before-pdf"); p.add_argument("--after-pdf")
+    p.add_argument("--slides", type=int); p.add_argument("--min-font", default="14"); p.add_argument("--workdir"); p.add_argument("--out", required=True)
     p = sp.add_parser("crop"); p.add_argument("image"); p.add_argument("--box", required=True, help="x0,y0,x1,y1 as fractions (0-1) or pixels"); p.add_argument("--out", required=True)
     a = ap.parse_args()
     if not a.cmd:
